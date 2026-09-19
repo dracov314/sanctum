@@ -12,7 +12,7 @@ import tempfile
 import threading
 from typing import Any, Callable, Optional
 
-import fitz  # PyMuPDF
+import fitz
 
 from .constants import _EXTRACT_TIMEOUT, _FITZ_TIMEOUT, _MP_CONTEXT, _OCR_PAGE_TIMEOUT
 from . import ocr
@@ -122,8 +122,6 @@ def extract_text_isolated(
             proc.join()
             raise PdfExtractionCrashError(f"extraction timed out after {_EXTRACT_TIMEOUT}s")
 
-        # Child exited. A clean run left a result file; a crash (negative
-        # exitcode = killed by signal, or nonzero without a result) did not.
         if os.path.getsize(result_path) == 0:
             code = proc.exitcode
             reason = (

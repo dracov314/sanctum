@@ -429,7 +429,6 @@ class _MapViewerDialogState extends State<_MapViewerDialog> {
       );
 }
 
-// Compact tag chips shown on an asset tile (read-only; edit via the dialog).
 class _TileTags extends StatelessWidget {
   final Object? raw;
   const _TileTags(this.raw);

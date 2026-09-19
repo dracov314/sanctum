@@ -8,7 +8,6 @@ from ..api_client import SanctumAPIError
 
 log = logging.getLogger(__name__)
 
-# guild_id -> active session state
 _sessions: dict[int, dict] = {}
 
 
@@ -47,7 +46,6 @@ class SessionCog(commands.Cog, name="Session"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    # ── /start_session ────────────────────────────────────────────────────────
 
     @app_commands.command(name="start_session", description="Begin a new game session for a campaign.")
     @app_commands.describe(game="The campaign name (must exist in Sanctum)")
@@ -96,7 +94,6 @@ class SessionCog(commands.Cog, name="Session"):
         await interaction.followup.send(embed=embed)
         log.info("Session %d started for '%s' in guild %d", result["session_number"], game, guild_id)
 
-    # ── /note ─────────────────────────────────────────────────────────────────
 
     @app_commands.command(name="note", description="Log a note into the current session.")
     @app_commands.describe(
@@ -129,7 +126,6 @@ class SessionCog(commands.Cog, name="Session"):
             ephemeral=True,
         )
 
-    # ── /end_session ──────────────────────────────────────────────────────────
 
     @app_commands.command(name="end_session", description="End the current session and post the summary.")
     @app_commands.describe(summary="Optional summary of what happened this session")
@@ -161,13 +157,11 @@ class SessionCog(commands.Cog, name="Session"):
         await interaction.followup.send(embed=embed)
         log.info("Session %d ended for '%s'", session["session_number"], session["campaign_name"])
 
-    # ── /complete_campaign ────────────────────────────────────────────────────
 
     @app_commands.command(name="complete_campaign", description="Mark a campaign as complete.")
     @app_commands.describe(game="The campaign name")
     @app_commands.guild_only()
     async def complete_campaign(self, interaction: discord.Interaction, game: str):
-        # End active session first if one is running for this campaign
         guild_id = interaction.guild_id
         assert guild_id is not None
 
@@ -185,7 +179,6 @@ class SessionCog(commands.Cog, name="Session"):
             ephemeral=False,
         )
 
-    # ── /campaign_status ──────────────────────────────────────────────────────
 
     @app_commands.command(name="campaign_status", description="Check the status of a campaign.")
     @app_commands.describe(game="Campaign name")
@@ -224,7 +217,6 @@ class SessionCog(commands.Cog, name="Session"):
         embed.set_footer(text="Lorekeeper — powered by Sanctum")
         await interaction.followup.send(embed=embed, ephemeral=True)
 
-    # ── /lorekeeper ───────────────────────────────────────────────────────────
 
     @app_commands.command(name="lorekeeper", description="About Lorekeeper and upcoming features.")
     async def about(self, interaction: discord.Interaction):

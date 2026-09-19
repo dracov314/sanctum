@@ -10,8 +10,6 @@ from ..api_client import SanctumAPIError
 
 log = logging.getLogger(__name__)
 
-# Short TTL so a mid-session transformation-form switch shows the new form's
-# portrait on rolls within ~a minute.
 _PORTRAIT_TTL = 90
 
 
@@ -95,10 +93,8 @@ def _build_relay_embed(payload: dict, author_name: str, portrait_ref: str | None
 class RollsCog(commands.Cog, name="Rolls"):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self._last_seen: dict[str, str] = {}   # campaign_id -> last roll id relayed
-        self._seeded: set[str] = set()          # campaign_ids with an established baseline
-        # char_id -> (fetched_at, (bytes, ext) | None). None = "no portrait", cached
-        # too so we don't refetch a 404 every roll.
+        self._last_seen: dict[str, str] = {}
+        self._seeded: set[str] = set()
         self._portraits: dict[str, tuple[float, tuple[bytes, str] | None]] = {}
         self.poll_rolls.start()
 
@@ -118,7 +114,6 @@ class RollsCog(commands.Cog, name="Rolls"):
         self._portraits[char_id] = (now, result)
         return result
 
-    # ── /set_roll_channel ────────────────────────────────────────────────────
 
     @app_commands.command(
         name="set_roll_channel",
@@ -154,8 +149,6 @@ class RollsCog(commands.Cog, name="Rolls"):
                 await interaction.followup.send(f"Sanctum API error: {e.detail}", ephemeral=True)
             return
 
-        # A campaign that just got (re)pointed at a channel should start relaying
-        # from here, not replay whatever's already in _last_seen from before.
         self._seeded.discard(result["campaign_id"])
         self._last_seen.pop(result["campaign_id"], None)
 
@@ -174,16 +167,9 @@ class RollsCog(commands.Cog, name="Rolls"):
         else:
             raise error
 
-    # ── Relay loop ───────────────────────────────────────────────────────────
 
     @tasks.loop(seconds=1)
     async def poll_rolls(self):
-        # A transient network blip (e.g. the API container restarting) used to
-        # raise httpx.ConnectError here, which discord.ext.tasks treats as fatal
-        # and silently kills the whole poll loop forever — no more roll relays
-        # until the bot itself is restarted. httpx.HTTPError catches those
-        # alongside SanctumAPIError so a hiccup just gets skipped and retried
-        # next tick instead of ending the loop.
         try:
             channels = await api_client.list_roll_channels()
         except (SanctumAPIError, httpx.HTTPError) as e:
@@ -203,9 +189,6 @@ class RollsCog(commands.Cog, name="Rolls"):
             if not rolls:
                 continue
 
-            # First sight of this campaign (bot start or a freshly-set channel)
-            # — establish a baseline without posting so history doesn't flood
-            # the channel; only rolls from here forward get relayed.
             if campaign_id not in self._seeded:
                 self._seeded.add(campaign_id)
                 self._last_seen[campaign_id] = rolls[-1]["id"]
@@ -225,12 +208,9 @@ class RollsCog(commands.Cog, name="Rolls"):
 
             for roll in rolls:
                 if roll.get("source") == "discord":
-                    continue  # don't echo a roll back into the guild it came from
+                    continue
                 payload = roll.get("payload") or {}
 
-                # Attach the rolling character's primary portrait as the embed
-                # thumbnail. Re-served as an attachment (not a URL) so the image
-                # endpoint stays behind bot-key auth.
                 file: discord.File | None = None
                 portrait_ref: str | None = None
                 char_id = payload.get("char_id")
@@ -256,9 +236,6 @@ class RollsCog(commands.Cog, name="Rolls"):
 
     @poll_rolls.error
     async def poll_rolls_error(self, error: BaseException):
-        # Last-resort net: tasks.loop stops for good on any exception that
-        # escapes the loop body, so anything unexpected here still gets
-        # logged and the loop restarted rather than dying silently.
         log.error("poll_rolls crashed, restarting loop: %s", error, exc_info=error)
         if not self.poll_rolls.is_running():
             self.poll_rolls.restart()

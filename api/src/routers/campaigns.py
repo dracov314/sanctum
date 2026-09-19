@@ -27,7 +27,6 @@ from ..uploads import read_upload_capped
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
 
-# ── Schemas ───────────────────────────────────────────────────────────────────
 
 class CampaignCreate(BaseModel):
     name: str
@@ -96,12 +95,12 @@ class WikiPageImport(BaseModel):
     is_gm_only: bool = False
     parent_id: Optional[str] = None
     sort_order: int = 0
-    id: Optional[str] = None  # the exported page's own id, used only for parent remapping
+    id: Optional[str] = None
 
 
 class ResourceCreate(BaseModel):
     name: str
-    resource_type: str  # "link" | "book"
+    resource_type: str
     url: Optional[str] = None
     book_id: Optional[str] = None
     category_id: Optional[str] = None
@@ -126,12 +125,11 @@ class MemberAdd(BaseModel):
 
 
 class InviteCreate(BaseModel):
-    role: str = "player"                       # "player" | "gm"
-    max_uses: Optional[int] = None             # None = unlimited
-    expires_in_days: Optional[int] = None      # None = never
+    role: str = "player"
+    max_uses: Optional[int] = None
+    expires_in_days: Optional[int] = None
 
 
-# ── Helpers ───────────────────────────────────────────────────────────────────
 
 def _slugify(title: str) -> str:
     slug = title.lower().strip()
@@ -154,8 +152,6 @@ def _campaign_out(c: Campaign, role: str, *, system_slug: Optional[str] = None) 
         "name": c.name,
         "description": c.description,
         "game_system_id": c.game_system_id,
-        # Stable slug for the game system (e.g. "fuzion"). game_system_id is a
-        # per-install UUID, so the frontend's session-room dispatch keys on this.
         "system_slug": system_slug,
         "owner_id": c.owner_id,
         "is_private": c.is_private,
@@ -170,7 +166,6 @@ async def _system_slug(db: AsyncSession, game_system_id: Optional[str]) -> Optio
     if not game_system_id:
         return None
     gs = await db.get(GameSystem, game_system_id)
-    # A hand-made campaign may already carry a slug rather than a real FK.
     return (gs.slug or gs.id) if gs else game_system_id
 
 
@@ -225,7 +220,6 @@ def _member_role(campaign: Campaign, member: Optional[CampaignMember], user: Use
     return member.role if member else "player"
 
 
-# ── Campaign CRUD ─────────────────────────────────────────────────────────────
 
 @router.get("")
 async def list_campaigns(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
@@ -244,7 +238,6 @@ async def list_campaigns(db: AsyncSession = Depends(get_db), user: User = Depend
         if c.id not in owned_ids:
             all_campaigns.append((c, m.role))
 
-    # Batch-fetch the latest session note for each campaign
     campaign_ids = [c.id for c, _ in all_campaigns]
     latest_sessions: dict[str, dict] = {}
     if campaign_ids:
@@ -323,8 +316,7 @@ async def get_campaign(
 class CampaignSettingsUpdate(BaseModel):
     starting_cp: Optional[int] = None
     starting_op: Optional[int] = None
-    # Game budget & session fields (campaign redesign)
-    power_level: Optional[str] = None        # everyday|competent|heroic|incredible|legendary|custom
+    power_level: Optional[str] = None
     cp: Optional[int] = None
     op: Optional[int] = None
     op_granted: Optional[int] = None
@@ -382,7 +374,6 @@ async def delete_campaign(
     await db.commit()
 
 
-# ── Members ───────────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/members")
 async def list_members(
@@ -411,9 +402,6 @@ async def list_members(
         }
         for m, u in rows
     ]
-    # The owner is tracked on campaign.owner_id, not as a CampaignMember row —
-    # surface them here so the roster is never mysteriously empty for the
-    # person who just created the campaign.
     if not any(r["user_id"] == campaign.owner_id for r in out):
         owner = (await db.execute(
             select(User).where(User.id == campaign.owner_id)
@@ -491,7 +479,6 @@ async def remove_member(
         await db.commit()
 
 
-# ── Invite links ──────────────────────────────────────────────────────────────
 
 def _invite_out(inv: CampaignInvite) -> dict:
     now = datetime.now(timezone.utc)
@@ -566,20 +553,19 @@ async def revoke_invite(
         await db.commit()
 
 
-# ── Session scheduling ────────────────────────────────────────────────────────
 
 class PollCreate(BaseModel):
     title: str
     note: Optional[str] = None
-    option_datetimes: list[datetime]  # candidate slots, ISO 8601
+    option_datetimes: list[datetime]
 
 
 class PollRespond(BaseModel):
-    responses: dict[str, str]  # {option_id: "yes" | "maybe" | "no"}
+    responses: dict[str, str]
 
 
 class PollUpdate(BaseModel):
-    status: Optional[str] = None                 # "open" | "confirmed" | "closed"
+    status: Optional[str] = None
     confirmed_option_id: Optional[str] = None
 
 
@@ -739,7 +725,6 @@ async def delete_session_poll(
         await db.commit()
 
 
-# ── Session Notes ─────────────────────────────────────────────────────────────
 
 def _note_out(n: SessionNote) -> dict:
     return {
@@ -774,7 +759,6 @@ async def list_notes(
     return [_note_out(n) for n in notes]
 
 
-# must be declared before /{note_id} so "active" isn't treated as a note ID
 @router.get("/{campaign_id}/notes/active")
 async def get_active_session(
     campaign_id: str,
@@ -858,7 +842,6 @@ async def create_note(
 ):
     campaign, member = await _get_campaign_as_member(campaign_id, user, db, require_gm=True)
 
-    # Check for orphaned active session
     existing_active = (await db.execute(
         select(SessionNote).where(
             SessionNote.campaign_id == campaign_id,
@@ -1012,7 +995,6 @@ async def delete_note(
     await db.commit()
 
 
-# ── Wiki ──────────────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/wiki")
 async def list_wiki(
@@ -1080,16 +1062,11 @@ async def update_wiki_page(
         raise HTTPException(404)
     is_gm = _is_gm(campaign, member, user)
 
-    # exclude_unset (not exclude_none): parent_id must be nullable via PATCH
-    # to move a page back to top level, which exclude_none would silently drop.
     updates = body.model_dump(exclude_unset=True)
 
-    # Only the GM/owner may change a page's GM-only visibility.
     if "is_gm_only" in updates and updates["is_gm_only"] != page.is_gm_only and not is_gm:
         raise HTTPException(403, "Only the GM can change a page's visibility")
 
-    # Snapshot the substantive fields before mutating, so an edit by someone
-    # other than the original author can be raised for that author's review.
     before = {"title": page.title, "content": page.content, "is_gm_only": page.is_gm_only}
 
     if "title" in updates:
@@ -1117,7 +1094,6 @@ async def update_wiki_page(
     return {"ok": True}
 
 
-# ── Wiki edit review (author veto) ────────────────────────────────────────────
 
 def _revision_out(r: WikiRevision, page_title: Optional[str], editor_name: Optional[str]) -> dict:
     return {
@@ -1202,7 +1178,6 @@ async def revert_wiki_revision(
     page = await db.get(WikiPage, rev.page_id)
     if not page:
         raise HTTPException(404, "The page no longer exists")
-    # Don't clobber a newer edit made after this one.
     if page.content != rev.new_content or page.title != rev.new_title:
         raise HTTPException(
             409,
@@ -1235,7 +1210,6 @@ async def delete_wiki_page(
     await db.commit()
 
 
-# ── Wiki templates ────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/wiki-templates")
 async def list_wiki_templates(
@@ -1277,14 +1251,12 @@ async def delete_wiki_template(
     template = await db.get(WikiTemplate, template_id)
     if not template or template.campaign_id != campaign_id:
         raise HTTPException(404)
-    # Same gate as delete_wiki_page: author, campaign owner, or admin.
     if template.author_id != user.id and campaign.owner_id != user.id and not user.is_admin:
         raise HTTPException(403)
     await db.delete(template)
     await db.commit()
 
 
-# ── Wiki export / import ──────────────────────────────────────────────────────
 
 def _wiki_page_out(p: WikiPage) -> dict:
     return {
@@ -1354,10 +1326,8 @@ async def import_wiki(
     certainly don't exist in this campaign (may not even be this campaign)."""
     await _get_campaign_as_member(campaign_id, user, db, require_gm=True)
 
-    # Pass 1: create every page flat (parent_id=None), tracking the exported
-    # page's own id -> the new ORM object so pass 2 can look up new ids.
     id_map: dict[str, WikiPage] = {}
-    pages: list[tuple[WikiPage, Optional[str]]] = []  # (new page, original parent_id)
+    pages: list[tuple[WikiPage, Optional[str]]] = []
     for item in body:
         page = WikiPage(
             campaign_id=campaign_id,
@@ -1373,11 +1343,8 @@ async def import_wiki(
         pages.append((page, item.parent_id))
         if item.id:
             id_map[item.id] = page
-    await db.flush()  # assigns each page.id (needed before pass 2 can read them)
+    await db.flush()
 
-    # Pass 2: remap parent_id now that every new id exists. A referenced
-    # old id that's missing from id_map (corrupt/partial input) just leaves
-    # that page top-level rather than failing the whole import.
     for page, original_parent_id in pages:
         if original_parent_id and original_parent_id in id_map:
             page.parent_id = id_map[original_parent_id].id
@@ -1411,7 +1378,6 @@ async def import_wiki_markdown(
     return {"id": page.id, "title": page.title, "slug": page.slug}
 
 
-# ── Categories ────────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/categories")
 async def list_categories(
@@ -1457,7 +1423,6 @@ async def delete_category(
         await db.commit()
 
 
-# ── Resources ─────────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/resources")
 async def list_resources(
@@ -1514,7 +1479,6 @@ async def remove_resource(
         await db.commit()
 
 
-# ── Files ─────────────────────────────────────────────────────────────────────
 
 @router.get("/{campaign_id}/files")
 async def list_files(
@@ -1578,7 +1542,6 @@ async def download_file(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    # Confirmed campaign members only (admins pass) — same gate as list_files.
     await _get_campaign_as_member(campaign_id, user, db)
     cf = await db.get(CampaignFile, file_id)
     if not cf or cf.campaign_id != campaign_id:
@@ -1607,7 +1570,6 @@ async def delete_file(
         await db.commit()
 
 
-# ── Banner (GM upload) ──────────────────────────────────────────────────────
 
 @router.post("/{campaign_id}/banner", status_code=201)
 async def upload_banner(
@@ -1619,8 +1581,6 @@ async def upload_banner(
     campaign, _ = await _get_campaign_as_member(campaign_id, user, db, require_gm=True)
     dest_dir = Path(settings.campaign_files_path) / campaign_id
     dest_dir.mkdir(parents=True, exist_ok=True)
-    # One current banner, not an accumulating pile of every upload — clear
-    # whatever's there (regardless of its extension) before writing the new one.
     for old in dest_dir.glob("banner.*"):
         old.unlink()
     ext = Path(file.filename).suffix or ""
@@ -1647,10 +1607,6 @@ async def get_banner(
     return FileResponse(matches[0], media_type=mime)
 
 
-# ── Character sheet (player upload) ─────────────────────────────────────────
-# Self-service, same shape as PATCH /{campaign_id}/members/me above — a player
-# only ever uploads their own sheet. GMs/party members can still view any
-# member's sheet via the member_id-scoped GET below.
 
 @router.post("/{campaign_id}/members/me/character-sheet", status_code=201)
 async def upload_my_character_sheet(
@@ -1696,17 +1652,9 @@ async def get_character_sheet(
     return FileResponse(matches[0], media_type=mime, filename=name)
 
 
-# ── Session Room (live play) — system-agnostic ──────────────────────────────
-#
-# The session log (FuzionSessionLog — legacy name, generic model) records
-# chat / roll / system / journal entries. `session_active` +
-# `session_started_at` live in campaign.settings and mark the cutoff so the
-# Session Room only shows the current session's activity. A game system can
-# layer a richer "focused" room on top (Fuzion does) but these endpoints and
-# the generic room work for any campaign.
 
 class LogEntryCreate(BaseModel):
-    kind: str = "chat"          # chat | roll | system | journal
+    kind: str = "chat"
     payload: dict = {}
 
 
@@ -1719,10 +1667,6 @@ async def start_session(
     campaign, member = await _get_campaign_as_member(campaign_id, user, db)
     if not _is_gm(campaign, member, user):
         raise HTTPException(403, "GM only")
-    # Insert the "Session started" marker first and take the cutoff from its own
-    # DB-assigned created_at. A separate datetime.now() would land a hair AFTER
-    # the row's transaction timestamp, so the `created_at >= cutoff` filter in
-    # GET /log?current_only would drop the marker itself from the feed.
     marker = FuzionSessionLog(
         campaign_id=campaign_id, author_name=user.display_name or user.username,
         kind="system", payload={"text": "Session started"},
@@ -1820,7 +1764,6 @@ async def get_session_log(
     out = []
     for r in rows:
         p = r.payload or {}
-        # Private rolls are visible only to their author and the GM.
         if (not is_gm and r.kind == "roll" and p.get("private")
                 and p.get("author_id") != user.id):
             continue
@@ -1843,7 +1786,7 @@ async def post_session_log(
     if body.kind not in ("chat", "roll", "system", "journal"):
         raise HTTPException(422, "kind must be chat|roll|system|journal")
     payload = dict(body.payload or {})
-    payload["author_id"] = user.id   # for private-roll filtering + attribution
+    payload["author_id"] = user.id
     row = FuzionSessionLog(
         campaign_id=campaign_id,
         author_name=user.display_name or user.username,

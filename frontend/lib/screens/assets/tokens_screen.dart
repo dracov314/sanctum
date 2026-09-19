@@ -341,7 +341,6 @@ void _showTokenDialog(BuildContext context, Map<String, dynamic> token, VoidCall
   );
 }
 
-// Compact tag chips shown on an asset tile (read-only; edit via the dialog).
 class _TileTags extends StatelessWidget {
   final Object? raw;
   const _TileTags(this.raw);

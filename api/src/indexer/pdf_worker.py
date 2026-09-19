@@ -13,7 +13,7 @@ Keep the extraction logic in ``run`` behaviourally identical to
 import os
 import pickle
 
-import fitz  # PyMuPDF
+import fitz
 
 
 def _ocr_settings() -> tuple[bool, str]:
@@ -83,8 +83,6 @@ def ocr_page(filepath: str, page_index: int, languages: str, dpi: int | None = N
     doc = fitz.open(filepath)
     try:
         page = doc[page_index]
-        # A page that already has embedded text was handled in the fast phase;
-        # OCRing it again would duplicate content in the index.
         if page.get_text().strip():
             return ""
         return _ocr_page(page, languages, dpi=dpi)
@@ -113,7 +111,7 @@ def _ocr_scale(dpi: int | None = None) -> float:
             value = float(os.environ.get("OCR_DPI", "150"))
         except ValueError:
             value = 150.0
-    value = max(72.0, min(value, 600.0))  # clamp to a sane range
+    value = max(72.0, min(value, 600.0))
     return value / 72.0
 
 

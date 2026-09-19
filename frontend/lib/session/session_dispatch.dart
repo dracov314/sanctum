@@ -1,9 +1,3 @@
-// Session Room dispatch: render a game system's focused room if one applies to
-// the campaign's system, else the generic SessionRoomScreen.
-//
-// A module opts in by setting GameSystemModule.sessionRoom (+ optionally
-// sessionRoomSystemIds for scanned systems whose id is a UUID). In the public
-// build no module ships one, so every campaign gets the generic room.
 
 import 'package:flutter/widgets.dart';
 import '../game_systems.dart';

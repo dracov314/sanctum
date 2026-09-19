@@ -30,7 +30,7 @@ from .models import Book
 
 logger = logging.getLogger("sanctum.indexing")
 
-_SCAN_INTERVAL = 1800  # seconds between background scan passes
+_SCAN_INTERVAL = 1800
 
 
 def slugify(value: str) -> str:
@@ -48,9 +48,6 @@ def thumbnail_path(book: Book) -> Path:
 
 
 async def _upsert_page(db: AsyncSession, book_id: str, page_number: int, content: str) -> None:
-    # Postgres text columns reject NUL bytes outright (CharacterNotInRepertoireError);
-    # PyMuPDF occasionally extracts one from a malformed embedded text layer,
-    # which would otherwise crash the whole insert.
     content = content.replace("\x00", "")
     await db.execute(
         text(
@@ -95,9 +92,6 @@ async def index_book_text(
 
     logger.debug(f"Indexing: extracting text from '{book.filepath}'")
     try:
-        # text_only: never OCR inline. Image-only books come back with no pages
-        # and are queued for the deferred-OCR worker below, so a large scanned
-        # book can't stall the scan for hours or hit the whole-book timeout.
         pages, used_ocr = await asyncio.to_thread(
             indexer.extract_text_isolated,
             filepath,
@@ -111,8 +105,6 @@ async def index_book_text(
         await db.commit()
         return False
     except TimeoutError:
-        # Cancelled via should_stop — clear the attempt marker so the file is
-        # resumed on the next scan rather than left permanently failed.
         book.index_failed = False
         await db.commit()
         return False
@@ -197,9 +189,6 @@ async def ocr_book(
         if text_out:
             await _upsert_page(db, book.id, i + 1, text_out)
 
-        # Advance the checkpoint whether the page yielded text, was legitimately
-        # blank, or was abandoned (crash/timeout, already logged there). A single
-        # pathological page can't stall or loop the book forever.
         book.ocr_pages_done = i + 1
         await db.commit()
 
@@ -255,10 +244,6 @@ async def scan_and_index(should_stop: Optional[Callable[[], bool]] = None) -> No
                 if not (await asyncio.to_thread(thumbnail_path(book).exists)):
                     await generate_book_thumbnail(book, db)
             except Exception:
-                # A single malformed file (or an unexpected DB error, e.g. an
-                # encoding issue in extracted text) must not poison this
-                # session's transaction for every other book in the sweep, or
-                # stall the whole 30-min cycle on one bad PDF.
                 logger.exception(f"Unexpected error indexing '{book.filename}' — marking failed")
                 await db.rollback()
                 book.index_failed = True

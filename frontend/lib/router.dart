@@ -19,15 +19,6 @@ import 'screens/library/book_reader_screen.dart';
 import 'screens/assets/maps_screen.dart';
 import 'screens/assets/tokens_screen.dart';
 
-// Bridges Riverpod auth state into go_router's `refreshListenable`. The
-// router itself must stay a single stable instance — rebuilding a whole new
-// GoRouter (e.g. by `ref.watch`ing authProvider directly in routerProvider)
-// doesn't re-run `redirect` against the current URL when there's no
-// navigation event to trigger it, so a state-only change like signing out
-// (an API call + local state update, no page navigation) was silently
-// ignored. `refreshListenable` is go_router's documented mechanism for
-// exactly this: it re-evaluates `redirect` for the current location whenever
-// the listenable fires, without touching the router instance itself.
 class _AuthRefreshListenable extends ChangeNotifier {
   _AuthRefreshListenable(Ref ref) {
     ref.listen(authProvider, (_, _) => notifyListeners());
@@ -58,23 +49,13 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final authState = ref.read(authProvider);
-      // authProvider's build() is async, so on a cold load its value is
-      // transiently null while the /auth/me check is in flight — identical
-      // to "logged out". Redirecting to /login during that window discards
-      // whatever deep link was actually requested (e.g. #/campaigns), because
-      // by the time auth resolves a moment later, matchedLocation is already
-      // '/login' and the isLoginPage branch below sends everyone to
-      // '/dashboard' instead. Waiting for the load to finish (refreshListenable
-      // re-runs this once it does) keeps the originally requested route intact.
       if (authState.isLoading) return null;
       final isLoggedIn = authState.value != null;
       final loc = state.matchedLocation;
       final isLoginPage = loc == '/login';
-      // /join/:token is a public landing page — it renders its own sign-in.
       final isPublic = isLoginPage || loc.startsWith('/join/');
       if (!isLoggedIn && !isPublic) return '/login';
       if (isLoggedIn && isLoginPage) return '/dashboard';
-      // Resume an invite that was interrupted by an SSO round-trip.
       if (isLoggedIn && !loc.startsWith('/join/')) {
         final pending = readPendingInvite();
         if (pending != null && pending.isNotEmpty) return '/join/$pending';
@@ -90,14 +71,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       ShellRoute(
         builder: (context, state, child) => ShellScreen(child: child),
         routes: [
-          // Dashboard is the site landing page; Library / Maps / Tokens are
-          // peer sidebar destinations. Game-system modules append their own
-          // routes below.
           GoRoute(
             path: '/dashboard',
             pageBuilder: (_, _) => _noAnim(_dashboardHome()),
           ),
-          // Library is the real system grid + real per-system book browsing.
           GoRoute(
             path: '/library',
             pageBuilder: (_, _) => _noAnim(const LibraryScreen()),
@@ -108,8 +85,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   systemId: state.pathParameters['systemId']!,
                 )),
               ),
-              // Book reader stays nested under /library so the sidebar stays
-              // visible while reading.
               GoRoute(
                 path: ':bookId',
                 pageBuilder: (_, state) => _noAnim(
@@ -128,9 +103,6 @@ final routerProvider = Provider<GoRouter>((ref) {
                   tab: state.uri.queryParameters['tab'] ?? 'overview',
                 )),
                 routes: [
-                  // System-agnostic Session Room. Dispatches to the game
-                  // system's focused room if its module provides one
-                  // (session_dispatch.dart), else the generic SessionRoomScreen.
                   GoRoute(
                     path: 'session',
                     pageBuilder: (_, state) => _noAnim(_SessionRoomRoute(
@@ -162,8 +134,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: '/admin/tags',
             pageBuilder: (_, _) => _noAnim(const AdminTagsScreen()),
           ),
-          // Game-system module routes (Fuzion in the private build; none in
-          // the public open-core build).
           for (final m in gameSystemModules) ...m.routes,
         ],
       ),

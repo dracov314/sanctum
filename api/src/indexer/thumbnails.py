@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-import fitz  # PyMuPDF
+import fitz
 from PIL import Image
 
 from .constants import _THUMBNAIL_TIMEOUT

@@ -1,7 +1,3 @@
-// "My Campaigns" — every campaign you own or are a member of. System-agnostic:
-// talks only to the generic /api/campaigns backend. A game-system module can
-// layer richer game management on top (Fuzion does), but this list and the
-// campaign detail screen work on their own.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -91,7 +87,6 @@ class CampaignsScreen extends ConsumerWidget {
       ),
     );
     if (created == true && context.mounted) {
-      // Land on the new campaign.
       final list = ref.read(campaignsProvider).value ?? [];
       final match = list.where((c) => c['name'] == nameCtrl.text.trim()).toList();
       if (match.isNotEmpty) context.go('/campaigns/${match.last['id']}');

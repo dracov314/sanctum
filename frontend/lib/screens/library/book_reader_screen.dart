@@ -42,10 +42,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   final FocusNode _keyFocus = FocusNode();
   final Set<int> _preloaded = {};
 
-  // Zoom — shared across Page/Spread's InteractiveViewers so the toolbar's
-  // -/+/% control and pinch-zoom drive the same transform. Reset to 100% on
-  // every page turn/mode switch rather than persisted, matching how the page
-  // image itself always starts fresh.
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
   static const _zoomStep = 1.25;
@@ -142,7 +138,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       );
       _spreadOffset = (data['spreadOffset'] as num?)?.toInt() ?? 0;
     } catch (_) {
-      // Corrupt/old prefs blob — fall back to defaults rather than crash the reader.
     }
   }
 
@@ -154,9 +149,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     });
   }
 
-  // Fixed PAGE_WIDTH/SPREAD_WIDTH render sizes — the
-  // preloader and the visible image must request the same width so the
-  // browser's own image cache actually gets a hit, not just a wasted fetch.
   static const _pageWidth = 1600;
   static const _spreadWidth = 1000;
 
@@ -176,7 +168,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     if (_totalPages == 0) return;
     var page = target.clamp(1, _totalPages);
     if (_mode == _ReaderMode.spread) {
-      // Snap to the left page of the pair the target page belongs to.
       final leftForTarget = _spreadOffset == 1 ? page % 2 != 0 : (page % 2 == 0 || page == 1);
       if (!leftForTarget) page -= 1;
     }
@@ -248,11 +239,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final bookAsync = ref.watch(singleBookProvider(widget.bookId));
-    // Watched here too (same family instance the overlay itself watches, so
-    // this doesn't double-fetch) purely to decide whether the current page
-    // has selectable text — if it does, the outer swipe-to-turn-page
-    // GestureDetector and InteractiveViewer's free-pan need to step aside so
-    // they don't contend with the overlay's own drag-to-select gesture.
     final currentWords =
         ref.watch(pageWordsProvider((bookId: widget.bookId, page: _currentPage)));
     final hasWords = currentWords.maybeWhen(
@@ -272,15 +258,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
             WidgetsBinding.instance.addPostFrameCallback((_) => _preloadAdjacent());
           }
           final isPdf = book['mime_type'] == 'application/pdf';
-          // Raw-file access (the native-PDF "pdf" mode + the Download button).
-          // Admin-only unless the instance opts into open downloads
-          // (LIBRARY_DOWNLOAD_POLICY=all). Everyone else reads via the
-          // server-rendered page images.
           final auth = ref.watch(authProvider).value;
           final canRawFile = (auth?.isAdmin ?? false) || (auth?.libraryDownloadsOpen ?? false);
-          // Non-PDF library items (e.g. a bare image) have no page-image
-          // endpoint to render from — always fall back to the raw-file view
-          // for those, regardless of a stale page/spread mode saved in prefs.
           var effectiveMode = isPdf ? _mode : _ReaderMode.pdf;
           if (!canRawFile && effectiveMode == _ReaderMode.pdf && isPdf) {
             effectiveMode = _ReaderMode.page;
@@ -337,10 +316,6 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                 child: Row(children: [
                   Expanded(
                     child: GestureDetector(
-                      // Selectable text on the current page means a drag is
-                      // the overlay's to interpret, not a page-turn swipe —
-                      // null disables this recognizer outright rather than
-                      // racing it against the overlay's own pan detector.
                       onHorizontalDragEnd: hasWords ? null : _onSwipe,
                       child: Container(
                         key: _viewerKey,
@@ -453,10 +428,6 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Layout: back/title pinned left; page-nav/mode/cover/zoom cluster fills
-    // the middle and hugs the right edge of its own space (scrolls
-    // internally if the window is too narrow to fit it); contents/bookmark/
-    // search/download stay pinned at the far right.
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -568,7 +539,6 @@ class _Toolbar extends StatelessWidget {
 class _ModeToggle extends StatelessWidget {
   final _ReaderMode mode;
   final ValueChanged<_ReaderMode> onModeChange;
-  // The raw-file "PDF" mode is admin-only (anti-piracy); hidden otherwise.
   final bool allowPdf;
   const _ModeToggle({required this.mode, required this.onModeChange, this.allowPdf = false});
 
@@ -1004,6 +974,3 @@ class _SnippetText extends StatelessWidget {
   }
 }
 
-// _BookmarkButton / bookmark sheet moved to reader/bookmark_sheet.dart
-// (BookmarkButton / showBookmarkSheet) so the text-selection overlay can
-// reuse the same sheet for its "bookmark this selection" path.

@@ -37,7 +37,6 @@ logger = logging.getLogger("sanctum.library_scan")
 
 METADATA_MODES = ("new", "missing", "replace")
 
-# ── Category inference (Own implementation.py) ───────
 
 CATEGORY_MAP = {
     "core": ["core", "rulebook", "rules", "phb", "dmg", "mm", "basic"],
@@ -106,7 +105,7 @@ def guess_category(relative_path: str) -> str:
     it doesn't match a keyword, its name is used verbatim as a custom category.
     """
     segments = relative_path.replace("\\", "/").split("/")
-    folder_segments = segments[:-1]  # drop the filename
+    folder_segments = segments[:-1]
     if len(folder_segments) > 2:
         top_category_folder = folder_segments[2]
         matched = _match_category(top_category_folder)
@@ -127,7 +126,6 @@ def agnostic_category(relative_path: str) -> str:
     return UNCATEGORIZED
 
 
-# ── OPF sidecar metadata (Own implementation.py) ───────
 
 _OPF_NS = {
     "dc": "http://purl.org/dc/elements/1.1/",
@@ -228,7 +226,6 @@ def _title_from_filename(filename: str) -> str:
     return Path(filename).stem.replace("_", " ").replace("-", " ").strip()
 
 
-# ── Discovery walk + missing-file reconciliation ────────────────────────────
 
 def _walk_book_files(books_dir: Path):
     """Yield (root, filename, relative_path) for every .pdf under books_dir."""
@@ -272,9 +269,6 @@ async def scan_new_books(db: AsyncSession, metadata_mode: str = "new") -> dict:
 
         system = system_cache.get(system_slug)
         if system is None:
-            # Match by slug OR name: systems imported by the original data
-            # migration never had `slug` populated, so a slug-only lookup
-            # would never find them and would create a duplicate.
             system = (await db.execute(
                 select(GameSystem).where(
                     (GameSystem.slug == system_slug) | (GameSystem.name == system_name)

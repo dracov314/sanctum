@@ -5,7 +5,7 @@ import mimetypes
 import zipfile
 from pathlib import Path
 from typing import Optional
-import fitz  # PyMuPDF
+import fitz
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
@@ -103,7 +103,6 @@ def _bookmark_out(bm: Bookmark) -> dict:
 
 @router.get("/systems")
 async def list_systems(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
-    # Correlated subquery: first core book (alphabetically) for each system
     cover_sq = (
         select(Book.id)
         .where(Book.game_system_id == GameSystem.id, Book.category == "core")
@@ -149,16 +148,11 @@ async def update_system(
     system = await db.get(GameSystem, system_id)
     if not system:
         raise HTTPException(404, "Game system not found")
-    # exclude_unset (not exclude_none): a blanked-out genre/URL field should
-    # be able to clear back to null, same reasoning as the wiki PATCH fix.
     updates = body.model_dump(exclude_unset=True)
     if "name" in updates and not (updates["name"] or "").strip():
         raise HTTPException(422, "Name cannot be empty")
     if updates.get("parent_id") == system_id:
         raise HTTPException(422, "A system can't be its own parent")
-    # Deliberately does not touch `slug` (the folder-derived scan identity —
-    # see library_scan.py's slug-or-name match) so a rename here survives the
-    # next library scan instead of spawning a duplicate system row.
     for field, value in updates.items():
         setattr(system, field, value)
     await db.commit()
@@ -194,12 +188,11 @@ class _ZipBuffer:
 
 def _zip_stream(files: list[tuple[Path, str]]):
     buf = _ZipBuffer()
-    # ZIP_STORED: PDFs are already compressed; don't burn CPU recompressing.
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
         for path, arcname in files:
             zf.write(path, arcname)
             yield buf.drain()
-    yield buf.drain()  # central directory
+    yield buf.drain()
 
 
 @router.get("/systems/{system_id}/download",
@@ -208,9 +201,6 @@ async def download_system(
     system_id: str,
     db: AsyncSession = Depends(get_db),
 ):
-    # Bulk export of every book in a system — gated by LIBRARY_DOWNLOAD_POLICY
-    # (admin-only by default; "all" on a trusted private instance). Reading
-    # stays open via the reader regardless.
     system = await db.get(GameSystem, system_id)
     if not system:
         raise HTTPException(404, "System not found")
@@ -258,8 +248,6 @@ async def list_categories(db: AsyncSession = Depends(get_db), _: User = Depends(
 async def list_book_tags(db: AsyncSession = Depends(get_db), _: User = Depends(get_current_user)):
     rows = (await db.execute(
         select(func.jsonb_array_elements_text(cast(Book.tags, JSONB)))
-        # Guard against rows where `tags` is a JSON scalar (e.g. null) rather
-        # than an array — jsonb_array_elements_text errors on those.
         .where(func.json_typeof(Book.tags) == "array")
         .distinct()
     )).all()
@@ -357,7 +345,6 @@ async def update_book_tags(
     book = await db.get(Book, book_id)
     if not book:
         raise HTTPException(404, "Book not found")
-    # De-dup + drop blanks client-side typos might introduce, keep input order.
     seen = set()
     clean = []
     for t in body.tags:
@@ -394,9 +381,6 @@ async def list_books(
         stmt = stmt.where(cast(Book.tags, JSONB).contains([tag]))
     if q:
         query = func.plainto_tsquery("english", q)
-        # Match on title/description/publisher OR anywhere in the book's own
-        # extracted page text (book_pages) — real full-document search, not
-        # just metadata, now that Sanctum indexes PDFs itself.
         page_match = (
             select(BookPage.book_id)
             .where(BookPage.book_id == Book.id, BookPage.search_vector.op("@@")(query))
@@ -474,8 +458,6 @@ async def update_book_metadata(
     book = await db.get(Book, book_id)
     if not book:
         raise HTTPException(404, "Book not found")
-    # exclude_unset: same reasoning as the wiki PATCH fix — description/year/
-    # etc. need to be clearable back to null, which exclude_none would drop.
     updates = body.model_dump(exclude_unset=True)
     if "title" in updates and not (updates["title"] or "").strip():
         raise HTTPException(422, "Title cannot be empty")
@@ -490,11 +472,6 @@ async def get_book_file(
     book_id: str,
     db: AsyncSession = Depends(get_db),
 ):
-    # Raw PDF egress — gated by LIBRARY_DOWNLOAD_POLICY (admin-only by default).
-    # Regular users read via the server-rendered page images
-    # (`/books/{id}/page/{n}`), which stay open; the reader's native-PDF iframe
-    # mode also uses this endpoint, so where it's admin-only the reader falls
-    # back to image mode for everyone else.
     book = await db.get(Book, book_id)
     if not book:
         raise HTTPException(404, "Book not found")
@@ -504,8 +481,6 @@ async def get_book_file(
         raise HTTPException(404, "File not found on disk")
 
     media_type = book.mime_type or mimetypes.guess_type(str(path))[0] or "application/octet-stream"
-    # Serve inline so the browser opens it in the PDF viewer rather than downloading,
-    # but give it the book title as filename so "Save as" doesn't produce "file".
     ext = Path(book.filename).suffix or ".pdf"
     nice_name = f"{book.title}{ext}" if book.title else book.filename
     nice_name = re.sub(r'[\\/:*?"<>|]', "-", nice_name)
@@ -525,9 +500,6 @@ async def get_book_thumbnail(
     if not book:
         raise HTTPException(404)
 
-    # Prefer a pre-existing (pre-migration) thumbnail; fall back
-    # to a freshly-generated one only for books that never had a
-    # thumbnail for (e.g. added directly to the library after the migration).
     if book.has_thumbnail:
         slug = _thumb_slug(book.filename)
         thumbs_dir = Path(settings.thumbnails_path) / "books"
@@ -691,7 +663,6 @@ async def search_book_pages(
     return [{"page_number": r.page_number, "snippet": r.snippet} for r in rows]
 
 
-# ── Indexing (admin) ──────────────────────────────────────────────────────────
 
 @router.post("/books/{book_id}/reindex", dependencies=[Depends(require_admin)])
 async def reindex_book(book_id: str, db: AsyncSession = Depends(get_db)):
@@ -755,7 +726,6 @@ async def scan_library(
     return stats
 
 
-# ── Bookmarks (per-book, multiple allowed) ────────────────────────────────────
 
 @router.get("/books/{book_id}/bookmarks")
 async def list_book_bookmarks(

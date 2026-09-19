@@ -1,9 +1,3 @@
-// Per-viewer view preferences (grid vs list, sort order) — a lightweight
-// convenience persisted in localStorage. Not shared, not authoritative;
-// falls back cleanly when storage is unavailable.
-//
-// Server-side named filter presets (the bigger [public] roadmap item) would
-// layer on top of this, not replace it.
 
 // ignore: avoid_web_libraries_in_flutter
 import 'dart:html' as html;

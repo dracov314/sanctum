@@ -1,4 +1,3 @@
-// Account settings — profile summary + (for local accounts) change password.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

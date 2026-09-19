@@ -1,9 +1,3 @@
-// Login is app infrastructure (no design mockup — that assumed an
-// already-authenticated session). Styled from the Sanctum design system's
-// tokens.css + foundations/brand.html (emblem at 160px, serif brass wordmark).
-//
-// The form shown depends on GET /api/auth/config: SSO, local
-// username/password, or both. The public open-core build ships local-only.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -1,6 +1,3 @@
-// Resolves a campaign's game-system module and returns any Overview-tab card
-// it contributes. Mirrors session/session_dispatch.dart — in the public build
-// no module ships one, so this always returns null.
 
 import 'package:flutter/widgets.dart';
 import '../../game_systems.dart';

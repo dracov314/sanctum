@@ -1,6 +1,3 @@
-// Campaign detail — Overview / Members / Wiki / Resources / Notes / Files.
-// System-agnostic: every tab talks to the generic /api/campaigns backend.
-// The active tab is a ?tab= query param so tabs are deep-linkable.
 
 import 'dart:convert';
 // ignore: avoid_web_libraries_in_flutter
@@ -121,7 +118,6 @@ class _BackLink extends StatelessWidget {
       );
 }
 
-// ── Overview ────────────────────────────────────────────────────────────────
 
 class _OverviewTab extends ConsumerWidget {
   final Map<String, dynamic> campaign;
@@ -214,7 +210,6 @@ class _OverviewTab extends ConsumerWidget {
   }
 }
 
-// ── Session scheduling ─────────────────────────────────────────────────────
 
 String _fmtDateTime(String iso) {
   final dt = DateTime.parse(iso).toLocal();
@@ -570,7 +565,6 @@ class _StatusPill extends StatelessWidget {
   }
 }
 
-// ── Members ─────────────────────────────────────────────────────────────────
 
 class _MembersTab extends ConsumerWidget {
   final String campaignId;
@@ -689,7 +683,6 @@ class _MembersTab extends ConsumerWidget {
   }
 }
 
-// ── Invite links ────────────────────────────────────────────────────────────
 
 class _InviteLinksSection extends ConsumerWidget {
   final String campaignId;
@@ -859,7 +852,6 @@ class _InviteLinksSection extends ConsumerWidget {
   }
 }
 
-// ── Resources ───────────────────────────────────────────────────────────────
 
 class _ResourcesTab extends ConsumerWidget {
   final String campaignId;
@@ -960,7 +952,6 @@ class _ResourcesTab extends ConsumerWidget {
   }
 }
 
-// ── Notes ───────────────────────────────────────────────────────────────────
 
 class _NotesTab extends ConsumerWidget {
   final String campaignId;
@@ -1046,7 +1037,6 @@ class _NotesTab extends ConsumerWidget {
     final titleCtrl = TextEditingController();
     final bodyCtrl = TextEditingController();
     bool gmOnly = false;
-    // Prefill the next session number.
     final existing = ref.read(campaignNotesProvider(campaignId)).value ?? [];
     final maxNum = existing.fold<int>(0, (a, n) => (n['session_number'] as int? ?? 0) > a ? n['session_number'] as int : a);
     numCtrl.text = '${maxNum + 1}';
@@ -1104,7 +1094,6 @@ class _NotesTab extends ConsumerWidget {
   }
 }
 
-// ── Files ───────────────────────────────────────────────────────────────────
 
 class _FilesTab extends ConsumerWidget {
   final String campaignId;

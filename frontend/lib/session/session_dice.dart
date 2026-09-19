@@ -1,6 +1,3 @@
-// Generic dice roller for the Session Room — NdM+K notation, quick buttons,
-// and a private (you + GM only) toggle. Posts a `roll` log entry that
-// SessionLogFeed renders.
 
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -14,13 +11,13 @@ final _rng = math.Random();
 final _diceExpr = RegExp(r'^\s*(\d*)\s*[dD]\s*(\d+)\s*(?:([+-])\s*(\d+))?\s*$');
 
 class RollResult {
-  final String label;      // normalized, e.g. "3d6+2"
+  final String label;
   final List<int> rolls;
   final int sides;
   final int modifier;
   final int total;
-  final bool crit;         // every die showed its max face
-  final bool fumble;       // every die showed 1
+  final bool crit;
+  final bool fumble;
   RollResult(this.label, this.rolls, this.sides, this.modifier, this.total, this.crit, this.fumble);
 }
 

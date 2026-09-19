@@ -78,7 +78,6 @@ async def _favorited_ids(db: AsyncSession, user: User, item_type: str, ids: list
     return {row[0] for row in result}
 
 
-# ── Maps ──────────────────────────────────────────────────────────────────────
 
 @router.get("/maps/folders")
 async def list_map_folders(
@@ -187,7 +186,6 @@ async def serve_map_page(
     )
 
 
-# ── Tokens ────────────────────────────────────────────────────────────────────
 
 @router.get("/tokens/folders")
 async def list_token_folders(
@@ -272,7 +270,6 @@ async def serve_token(
     return FileResponse(path, media_type=media_type)
 
 
-# ── Scan (admin) ──────────────────────────────────────────────────────────────
 
 @router.post("/scan", dependencies=[Depends(require_admin)])
 async def scan_assets(db: AsyncSession = Depends(get_db)):
@@ -299,7 +296,7 @@ async def scan_assets(db: AsyncSession = Depends(get_db)):
                 try:
                     page_count = pdf_page_count(p)
                 except Exception:
-                    continue  # unreadable PDF — skip rather than index a broken row
+                    continue
             db.add(Map(
                 filename=p.name,
                 filepath=filepath,

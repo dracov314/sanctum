@@ -26,11 +26,8 @@ from PIL import Image
 
 logger = logging.getLogger("sanctum.indexer")
 
-# Per-page OCR budget. Scanned pages are slow; anything beyond this is treated
-# as a hang and abandoned so a single bad page can't stall the whole scan.
-_OCR_TIMEOUT = 120  # seconds
+_OCR_TIMEOUT = 120
 
-# Cached result of the tesseract-binary probe (None = not yet probed).
 _available: bool | None = None
 
 
@@ -45,11 +42,11 @@ def ocr_languages() -> str:
 def _probe_tesseract() -> bool:
     """Return True if pytesseract is importable and the tesseract binary runs."""
     try:
-        import pytesseract  # local import keeps startup light if tesseract is absent
+        import pytesseract
 
         pytesseract.get_tesseract_version()
         return True
-    except Exception as exc:  # ImportError, TesseractNotFoundError, etc.
+    except Exception as exc:
         logger.debug(f"Tesseract not available: {exc}")
         return False
 

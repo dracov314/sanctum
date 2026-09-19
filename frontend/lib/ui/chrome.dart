@@ -1,9 +1,3 @@
-// Sanctum Fuzion shared chrome — tokens and small shared widgets, sourced
-// directly from the Sanctum Design System project (tokens.css,
-// components/buttons-inputs.html, chips.html, panels.html, trackers.html)
-// and the campaign-redesign handoff's shared JS style helpers
-// (chipStyle/tabStyle/dieChipStyle/navItemStyle/roleStyle,
-// Sanctum TTRPG App.dc.html ~L2411-2445).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -11,16 +5,12 @@ import '../api/client.dart';
 import 'web_upload_stub.dart' if (dart.library.html) 'web_upload_impl.dart';
 export 'web_upload_stub.dart' if (dart.library.html) 'web_upload_impl.dart' show pickAndUpload, openExternal;
 
-// A user's display_name can be an empty string (not null) when their OIDC
-// provider sent a blank name claim — `?? username` alone doesn't catch that,
-// since "" isn't null. Falls back to username, then to "" as a last resort.
 String displayNameOf(Map<String, dynamic> u) {
   final dn = u['display_name'] as String?;
   if (dn != null && dn.isNotEmpty) return dn;
   return (u['username'] as String?) ?? '';
 }
 
-// ── Tokens (design-system/tokens.css) ───────────────────────────────────────
 
 const kBg = Color(0xFF19130E);
 const kNav = Color(0xFF241A12);
@@ -28,9 +18,6 @@ const kCard = Color(0xFF2C2016);
 const kChipBox = Color(0xFF2A1D12);
 const kWell = Color(0xFF1D140C);
 const kInput = Color(0xFF140E09);
-// Deeper input bg used specifically for session-room dice-roller controls
-// (skill dropdown, NPC label/base fields, chat send box) — spec's #0F0902,
-// distinct from the standard #140E09 form input bg above.
 const kInputDeep = Color(0xFF0F0902);
 
 const kBorder = Color(0xFF5A3E22);
@@ -41,46 +28,33 @@ const kAccentHover = Color(0xFFA83D3D);
 const kBrass = Color(0xFFD4AF37);
 const kLink = Color(0xFFD9B074);
 
-// Body text ladder — rgba(230,215,190, alpha)
 const kT100 = Color(0xFFE6D7BE);
 const kT82 = Color(0xD1E6D7BE);
 const kT68 = Color(0xADE6D7BE);
 const kT55 = Color(0x8CE6D7BE);
 const kT45 = Color(0x73E6D7BE);
-const kT40 = Color(0x66E6D7BE); // used as a slightly-dimmer-than-45 hint tone
-const kT50 = Color(0x80E6D7BE); // session-room roll math-line tone (rgba(...,0.5))
+const kT40 = Color(0x66E6D7BE);
+const kT50 = Color(0x80E6D7BE);
 
 const kFail = Color(0xFFC1443B);
 const kWarn = Color(0xFFD9822B);
 const kSuccess = Color(0xFF7FA65C);
 const kInfo = Color(0xFF5E8C86);
 const kGmTag = Color(0xFFD9A441);
-const kDiscord = Color(0xFF5865F2); // Discord brand blurple, used for the relayed-log "DISCORD" tag
+const kDiscord = Color(0xFF5865F2);
 
-// Parchment scroll (character sheet only)
 const kParch1 = Color(0xFFEFE1BE);
 const kParch2 = Color(0xFFE4D2A4);
 const kParch3 = Color(0xFFE7D6AC);
 const kInk = Color(0xFF3A2610);
 const kInkMuted = Color(0xFF6B5230);
-// Interactive text on the parchment sheet ("+ Add", inline actions) — a deep
-// teal that reads as a link against the warm paper without the muddy
-// red-on-tan of kAccent, and clearly distinct from the kInk / kInkMuted body
-// tones. No underline needed.
 const kParchLink = Color(0xFF2F6E63);
 const kRodLight = Color(0xFF6B4A2A);
 const kRodDark = Color(0xFF3E2A18);
-// Ink-wash tones used for boxed stat rows/dividers on the parchment sheet —
-// same #5A3E16 ink at three alphas (subtle fill, border, stronger fill).
 const kParchWash = Color(0x145A3E16);
 const kParchWashStrong = Color(0x265A3E16);
 const kParchLine = Color(0x4D5A3E16);
 
-// 'Georgia'/'serif' are safe here — a real installed font and a generic CSS
-// family, neither of which Flutter Web's runtime Google-Fonts auto-fetch
-// will try to satisfy over the network. 'Spectral' (a Google Font) used to
-// sit in this fallback chain and was quietly relying on that same CDN fetch
-// the Roboto bug above was fixed for — removed 2026-08-11, same reasoning.
 const _serifFallback = ['Georgia', 'serif'];
 
 /// Toggleable "fantasy scroll" look for the Fuzion character sheet — off by
@@ -139,15 +113,6 @@ Widget fancyFontToggle() => ValueListenableBuilder<bool>(
       ),
     );
 
-// ── GM/Player role resolution ───────────────────────────────────────────────
-//
-// The reference's top-bar PLAYER/GM chip is a Design-tool preview convenience
-// with no real accounts behind it. Real GM status must come from actual
-// campaign membership (`role`: owner|gm|player) — never a client-only toggle
-// a regular player could flip to see hidden roll difficulties or GM-only
-// journal entries. The chip is admin-only here and only changes how the UI
-// *renders* for that admin's own session; the backend enforces real writes
-// server-side regardless.
 
 bool isGmRole(String? role) => role == 'owner' || role == 'gm';
 
@@ -161,17 +126,10 @@ bool resolveIsGm(WidgetRef ref, {required bool realIsGm, required bool isAdmin})
   return realIsGm;
 }
 
-// ── Chrome scaffold ──────────────────────────────────────────────────────────
 
 class PageChrome extends StatelessWidget {
   final Widget child;
   final double contentMaxWidth;
-  // 980 left ~340px of dead margin on each side of a 1080p window. 1620 fills a
-  // 1920 viewport (minus the 210px sidebar + 48px page padding → ~1662px of
-  // content space) with just a small right-hand breathing gap, while still
-  // capping line length on ultra-wide monitors so prose pages don't sprawl.
-  // Individual screens can still pass a smaller value if their content wants
-  // to stay narrow.
   const PageChrome({super.key, required this.child, this.contentMaxWidth = 1620});
 
   @override
@@ -179,9 +137,6 @@ class PageChrome extends StatelessWidget {
         color: kBg,
         width: double.infinity,
         padding: const EdgeInsets.all(24),
-        // topLeft, not topCenter: page content hugs the sidebar instead of
-        // floating in the middle with a dead gutter on both sides. The
-        // maxWidth still caps line length on ultra-wide monitors.
         child: Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
@@ -275,7 +230,6 @@ class SanctumPageHeader extends StatelessWidget {
       );
 }
 
-// ── Shared small widgets (design-system component catalog) ─────────────────
 
 /// choice chip (components/chips.html ".choice"): 4px 10px, radius 14, 11px.
 class ChoiceChipX extends StatelessWidget {
@@ -372,7 +326,7 @@ class RoleChip extends StatelessWidget {
 /// dieChipStyle(kind): inline die-result chip — base/add/sub/max.
 class DieChip extends StatelessWidget {
   final int value;
-  final String kind; // base|add|sub|max
+  final String kind;
   const DieChip(this.value, {super.key, this.kind = 'base'});
   @override
   Widget build(BuildContext context) {
@@ -383,9 +337,6 @@ class DieChip extends StatelessWidget {
       _ => (kChipBox, kBorder, kT82),
     };
     final prefix = kind == 'add' ? '+' : (kind == 'sub' ? '−' : '');
-    // widthFactor:1 keeps the chip shrink-wrapped to the digit (+ minWidth) —
-    // a plain `alignment: Alignment.center` expands it to fill whatever width
-    // the parent Wrap offers, so a single die rendered as a full-width bar.
     return Container(
       constraints: const BoxConstraints(minWidth: 24),
       height: 24,
@@ -555,7 +506,7 @@ class _FavoriteButtonState extends State<FavoriteButton> {
 /// [onChanged] fires after a successful save so a caller with a tag filter
 /// can invalidate its list provider.
 class TagEditor extends StatefulWidget {
-  final String itemType; // 'book' | 'map' | 'token'
+  final String itemType;
   final String itemId;
   final List<String> initialTags;
   final VoidCallback? onChanged;
@@ -735,7 +686,7 @@ class _DashedRRectPainter extends CustomPainter {
 /// portrait/cover/map upload is explicitly out of scope per the handoff.
 class ImageSlot extends StatelessWidget {
   final double width, height;
-  final String shape; // rect|rounded|circle|pill
+  final String shape;
   final double radius;
   final String placeholder;
   const ImageSlot({super.key, required this.width, required this.height,

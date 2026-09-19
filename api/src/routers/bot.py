@@ -13,9 +13,6 @@ from sqlalchemy.orm.attributes import flag_modified
 from ..database import get_db
 from ..models import Campaign, CampaignMember, SessionNote, User, FuzionSessionLog
 from ..config import settings
-# FuzionCharacter / _display_image are imported lazily inside the one
-# Fuzion-specific endpoint below — a build without the Fuzion module (the
-# public open-core edition) still needs the rest of this router.
 
 router = APIRouter(prefix="/bot", tags=["bot"])
 
@@ -25,12 +22,11 @@ def require_bot(x_bot_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Invalid bot API key")
 
 
-# ── Schemas ───────────────────────────────────────────────────────────────────
 
 class SessionStart(BaseModel):
     guild_id: str
     campaign_name: str
-    session_number: Optional[int] = None  # auto-increment if omitted
+    session_number: Optional[int] = None
 
 
 class SessionEnd(BaseModel):
@@ -50,7 +46,6 @@ class RollChannelSet(BaseModel):
     channel_id: str
 
 
-# ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/campaigns", dependencies=[Depends(require_bot)])
 async def find_campaign(
@@ -64,8 +59,6 @@ async def find_campaign(
             Campaign.status == "active" if hasattr(Campaign, "status") else True,
         )
     )
-    # Filter in Python for case-insensitive match across all campaigns in guild
-    # (guild_id is stored on sessions, not campaigns — use members as proxy)
     campaigns = result.scalars().all()
     match = next((c for c in campaigns if c.name.lower() == name.lower()), None)
     if not match:
@@ -81,7 +74,6 @@ async def find_campaign(
 @router.post("/sessions/start", dependencies=[Depends(require_bot)])
 async def start_session(body: SessionStart, db: AsyncSession = Depends(get_db)):
     """Create a session-start note for a campaign."""
-    # Find campaign by name
     result = await db.execute(
         select(Campaign).where(
             func.lower(Campaign.name) == body.campaign_name.lower()
@@ -91,7 +83,6 @@ async def start_session(body: SessionStart, db: AsyncSession = Depends(get_db)):
     if not campaign:
         raise HTTPException(404, f"No campaign named '{body.campaign_name}'")
 
-    # Determine next session number
     if body.session_number:
         session_num = body.session_number
     else:
@@ -152,20 +143,12 @@ async def add_note(
     if not parent:
         raise HTTPException(404, "Session not found")
 
-    # Append to the parent session note's content
     separator = "\n\n---\n\n" if parent.content else ""
     parent.content = parent.content + separator + body.content
     await db.commit()
     return {"ok": True}
 
 
-# ── Roll channel relay ───────────────────────────────────────────────────────
-#
-# Dice rolls made in the Sanctum web app land in fuzion_session_logs with
-# kind="roll". A designated Discord channel gets those relayed to it so the
-# table can see results without anyone tabbing back to the browser. The
-# guild/channel pair lives in campaign.settings (same JSON blob the app's own
-# GM settings use) rather than a new column — set via /set_roll_channel.
 
 @router.post("/campaigns/roll-channel", dependencies=[Depends(require_bot)])
 async def set_roll_channel(body: RollChannelSet, db: AsyncSession = Depends(get_db)):

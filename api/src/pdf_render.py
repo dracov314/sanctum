@@ -10,7 +10,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
-import fitz  # PyMuPDF
+import fitz
 from PIL import Image
 from .config import settings
 
@@ -70,11 +70,6 @@ def get_pdf_page_words(filepath: Path, page_num: int) -> dict:
         if page_num < 1 or page_num > len(doc):
             raise ValueError(f"page {page_num} out of range 1..{len(doc)}")
         page = doc[page_num - 1]
-        # sort=True: PyMuPDF's own top-to-bottom/left-to-right ordering pass —
-        # more reliable than trusting raw block/line/word numbers for
-        # contiguous-run text selection. Known limitation: strict multi-column
-        # layouts (rulebook sidebars) can still interleave; accepted per the
-        # contiguous-run selection model, not solved here.
         raw = page.get_text("words", sort=True)
         result = {
             "page_width": page.rect.width,

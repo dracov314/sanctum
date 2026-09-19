@@ -1,6 +1,3 @@
-// Generic Session Room — the default live-play screen for any campaign.
-// Left: shared log feed + chat + dice. Center: Wiki / Notes / Maps / Resources.
-// A game system can register a focused room instead (see session_dispatch.dart).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -213,7 +210,6 @@ class _StatusPill extends StatelessWidget {
       );
 }
 
-// ── Journal panel — session-log entries of kind 'journal' ───────────────────
 
 class _JournalPanel extends ConsumerStatefulWidget {
   final String campaignId;
@@ -302,7 +298,6 @@ class _JournalPanelState extends ConsumerState<_JournalPanel> {
   }
 }
 
-// ── Resources panel ────────────────────────────────────────────────────────
 
 class _ResourcesPanel extends ConsumerWidget {
   final String campaignId;

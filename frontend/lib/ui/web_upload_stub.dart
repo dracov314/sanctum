@@ -1,8 +1,3 @@
-// VM-platform fallback (selected when dart.library.html is unavailable, e.g.
-// under `flutter test`'s default runner) for the web-only helpers real code
-// uses via fuzion_chrome.dart's conditional import/export of this file vs.
-// fuzion_web_impl.dart. Keeps fuzion_chrome.dart — and the plain-Dart dice
-// RNG living in it — loadable and testable without a browser.
 import 'package:flutter/material.dart';
 
 String? readLocalStorage(String key) => null;

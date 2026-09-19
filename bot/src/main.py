@@ -14,7 +14,7 @@ _COGS = [
     "src.cogs.dice",
     "src.cogs.session",
     "src.cogs.rolls",
-    "src.cogs.character",   # optional — absent from the public open-core build
+    "src.cogs.character",
 ]
 
 
@@ -33,11 +33,6 @@ class Lorekeeper(commands.Bot):
                 log.info("Optional cog not present, skipping: %s", cog)
 
         if DISCORD_DEV_GUILD_ID:
-            # Guild-scoped commands sync instantly; global ones can take up to
-            # an hour. Running both at once made every command appear twice
-            # in the dev guild (its own cached global copy + the new guild
-            # copy). Single-server deployment, so drop global registration
-            # entirely while a dev guild is set — guild-only, no duplicates.
             guild = discord.Object(id=int(DISCORD_DEV_GUILD_ID))
             self.tree.copy_global_to(guild=guild)
             await self.tree.sync(guild=guild)

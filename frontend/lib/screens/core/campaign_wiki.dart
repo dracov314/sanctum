@@ -1,9 +1,3 @@
-// Campaign wiki — page tree with [[wiki links]], Markdown rendering, and a
-// GM/author create-edit-delete flow. Fully system-agnostic: it talks only to
-// the generic /api/campaigns/{id}/wiki endpoints via campaignWikiProvider.
-//
-// Extracted from the Fuzion workspace (was FuzionWikiPanel) so the core app —
-// and the public open-core build — can mount it directly.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -70,7 +64,7 @@ List<Widget> _wikiTreeRows(
   final rows = <Widget>[];
   for (final p in children) {
     final id = p['id'] as String;
-    if (ancestors.contains(id)) continue; // guards against a corrupt cyclic parent chain
+    if (ancestors.contains(id)) continue;
     rows.add(Padding(
       padding: EdgeInsets.only(left: depth * 16.0, bottom: 4),
       child: InkWell(
@@ -107,7 +101,6 @@ List<Widget> _wikiTreeRows(
   return rows;
 }
 
-// -- [[Page Title]] link syntax + parsing -------------------------------------
 
 class _WikiTarget {
   final String title;
@@ -163,7 +156,6 @@ class _WikiLinkSyntax extends md.InlineSyntax {
   }
 }
 
-// -- View/edit dialog ----------------------------------------------------------
 
 Future<void> _showWikiPage(
   BuildContext context,
@@ -261,12 +253,6 @@ class _WikiPageDialogState extends ConsumerState<_WikiPageDialog> {
               ]),
               Row(children: [
                 PillButtonOutlined('Edit', () async {
-                  // Keep this (view) dialog mounted while the editor is open —
-                  // popping it first disposes our ConsumerState, and the
-                  // editor's Save handler then throws on the dead `ref` after
-                  // the PATCH lands, so the editor never closes ("Save does
-                  // nothing"). Close the view only once a save actually went
-                  // through.
                   final wasSaved = await _editWikiPage(context, ref,
                       gameId: widget.gameId, isGm: widget.isGm, pages: widget.pages, existing: current);
                   if (wasSaved && context.mounted) Navigator.pop(context);
@@ -282,7 +268,6 @@ class _WikiPageDialogState extends ConsumerState<_WikiPageDialog> {
   }
 }
 
-// -- Templates -------------------------------------------------------------
 
 Future<void> _saveAsTemplate(
   BuildContext context,
@@ -380,7 +365,6 @@ Future<void> _manageTemplates(BuildContext context, WidgetRef ref, {required Str
   );
 }
 
-// -- Edit review (author veto) -----------------------------------------------
 
 Future<void> _reviewWikiRevisions(BuildContext context, WidgetRef ref, {required String gameId}) async {
   await showDialog(
@@ -498,7 +482,6 @@ class _RevisionCard extends StatelessWidget {
       );
 }
 
-// -- Create/edit dialog ---------------------------------------------------------
 
 /// Returns true if the page was saved (created or updated), false if the
 /// editor was dismissed without saving.
@@ -517,7 +500,6 @@ Future<bool> _editWikiPage(
   bool gmOnly = existing?['is_gm_only'] == true;
   String? parentId = existing != null ? existing['parent_id'] as String? : initialParentId;
 
-  // A page can't be parented to itself or to any of its own descendants.
   final excluded = <String>{};
   if (existing != null) {
     excluded.add(existing['id'] as String);
@@ -534,8 +516,6 @@ Future<bool> _editWikiPage(
   final parentOptions = pages.where((p) => !excluded.contains(p['id'])).toList();
   if (parentId != null && !parentOptions.any((p) => p['id'] == parentId)) parentId = null;
 
-  // Templates only make sense as a starting point for a brand-new page — a
-  // one-time snapshot is enough, this list won't change while the dialog is open.
   final templates = existing == null ? (ref.read(wikiTemplatesProvider(gameId)).valueOrNull ?? []) : const <Map<String, dynamic>>[];
   String? selectedTemplateId;
 

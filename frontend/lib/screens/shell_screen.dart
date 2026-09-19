@@ -1,23 +1,3 @@
-// Persistent app-level sidebar — pixel-exact port of the design system
-// handoff's new sidebar nav (Sanctum TTRPG App.dc.html ~L28-63, 2026-07-17
-// update). Replaces the earlier custom NavigationRail sidebar, which existed
-// only because the *original* handoff had a top app bar the user explicitly
-// rejected in favor of a sidebar — the design system has since converged on its
-// own sidebar design, so this now ports that spec directly instead of
-// improvising the layout.
-//
-// Two deliberate deviations from the raw markup, both carried over from
-// already-established, user-confirmed constraints:
-// - The PLAYER/GM preview toggle stays admin-gated (moved into the user
-//   avatar menu below, not shown as a plain sidebar item) — the design
-//   tool has no real accounts behind that toggle, and an earlier session
-//   found a real read-side security leak from rendering it un-gated
-//   (see fuzion_chrome.dart's resolveIsGm doc comment).
-// - Fuzion's own Resources/Games/Characters/etc. sub-tabs are NOT migrated
-//   into the sidebar here — they're deeply threaded through
-//   FuzionWorkspaceState as local widget state across half a dozen files,
-//   and moving them to a shared provider is a large, separate refactor.
-//   They still work exactly as before, as an in-page tab row.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,7 +15,6 @@ class ShellScreen extends ConsumerWidget {
     final user = ref.watch(authProvider).value;
     final routerState = GoRouterState.of(context);
     final location = routerState.matchedLocation;
-    // Full location incl. query — game-system nav items match on `?tab=`.
     final fullLocation = routerState.uri.toString();
 
     final isDashboard = location.startsWith('/dashboard');
@@ -68,18 +47,8 @@ class ShellScreen extends ConsumerWidget {
                       BoxShadow(color: Color(0x73000000), blurRadius: 12, spreadRadius: -2),
                     ],
                   ),
-                  // Same emblem asset as the login screen (clean, transparent,
-                  // isolated) — contained so the whole medallion + "Sanctum"
-                  // banner reads, not a tight crop.
                   child: ClipOval(child: Padding(
                     padding: const EdgeInsets.all(6),
-                    // The source is 512px; rendered here at ~175px. Flutter's
-                    // default FilterQuality.low box-samples that ~3x downscale
-                    // and it reads grainy next to the browser-resampled copy on
-                    // the (Authentik-hosted) login screen. high = cubic
-                    // resampling; the icon is static so the extra cost is
-                    // irrelevant. cacheWidth decodes closer to display size so
-                    // the GPU texture is well-formed.
                     child: Image.asset(
                       'assets/sanctum_logo.png',
                       fit: BoxFit.contain,
@@ -136,9 +105,6 @@ class ShellScreen extends ConsumerWidget {
           ]),
         ),
         const VerticalDivider(width: 1, color: kBorderDim),
-        // Per-route key + opaque backdrop. (Client-side nav between sparse
-        // screens can still briefly ghost the previous one under the canvaskit
-        // renderer — a known Flutter-web issue; a reload always clears it.)
         Expanded(
           child: Container(
             key: ValueKey(location),

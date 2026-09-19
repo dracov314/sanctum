@@ -1,8 +1,3 @@
-// Per-system line-art icons — literal SVG path data from the design system
-// handoff (iconPaths/systemIconKeys, Sanctum TTRPG App.dc.html ~L2313-2339),
-// replacing the old ImageSlot "Cover" placeholder on Library system cards.
-// A minimal SVG path parser (M/L/H/V/C/S/A/Z, abs+rel) renders these exactly
-// rather than hand-approximating each glyph with a Material icon substitute.
 
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
@@ -61,7 +56,7 @@ class _SvgPathPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = parseSvgPath(d);
-    final scale = size.width / 24.0; // viewBox is 0 0 24 24
+    final scale = size.width / 24.0;
     canvas.save();
     canvas.scale(scale, scale);
     final paint = Paint()
@@ -195,8 +190,6 @@ Path parseSvgPath(String d) {
   return path;
 }
 
-// SVG elliptical-arc-to-bezier conversion (endpoint -> center parameterization,
-// per the SVG 1.1 spec appendix), approximated with cubic bezier segments.
 void _arcTo(Path path, double x0, double y0, double rx, double ry, double rotDeg,
     bool largeArc, bool sweep, double x1, double y1) {
   if (rx == 0 || ry == 0) { path.lineTo(x1, y1); return; }
@@ -236,12 +229,10 @@ void _arcTo(Path path, double x0, double y0, double rx, double ry, double rotDeg
   if (!sweep && dTheta > 0) dTheta -= 2 * math.pi;
   if (sweep && dTheta < 0) dTheta += 2 * math.pi;
 
-  // Split into <= 90-degree cubic bezier segments.
   final segments = (dTheta.abs() / (math.pi / 2)).ceil().clamp(1, 8);
   final delta = dTheta / segments;
   final t = 4 / 3 * math.tan(delta / 4);
   var thetaI = theta1;
-  // Point on ellipse at parameter th (rotated by phi) and its derivative.
   double ellipseX(double th) => cx + rxAbs * math.cos(th) * cosPhi - ryAbs * math.sin(th) * sinPhi;
   double ellipseY(double th) => cy + rxAbs * math.cos(th) * sinPhi + ryAbs * math.sin(th) * cosPhi;
   double derivX(double th) => -rxAbs * math.sin(th) * cosPhi - ryAbs * math.cos(th) * sinPhi;

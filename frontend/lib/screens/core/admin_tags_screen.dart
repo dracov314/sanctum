@@ -1,5 +1,3 @@
-// Admin → Tags. Every tag across books / maps / tokens with usage counts;
-// rename (or merge into an existing tag) and delete library-wide.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -1,18 +1,10 @@
-// Game-system module seam. The open-core build ships with no modules
-// (game_systems_public.dart); the private build ships Fuzion
-// (game_systems.dart -> fuzion/module.dart). router.dart and shell_screen.dart
-// only ever see this interface, so removing lib/fuzion/ + lib/screens/fuzion/
-// leaves the core app intact.
-//
-// This file is ALWAYS present and never swapped by the publish script — only
-// game_systems.dart (the concrete module list) is.
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 class GameSystemNavItem {
   final String label;
-  final String path; // go_router location this item navigates to
+  final String path;
 
   /// Custom active-state test against the current location. Defaults to a
   /// `location == path || location.startsWith('$path/')` prefix match.

@@ -28,8 +28,6 @@ class AuthUser {
   final bool isAdmin;
   final bool hasPassword;
   final bool localAuth;
-  // Instance policy: raw library PDF / whole-system ZIP downloads open to every
-  // signed-in user (vs admin-only). Reading in-app is unaffected either way.
   final bool libraryDownloadsOpen;
 
   const AuthUser({
@@ -151,11 +149,6 @@ class AuthNotifier extends AsyncNotifier<AuthUser?> {
     final result = await apiPost('/auth/logout') as Map<String, dynamic>?;
     state = const AsyncData(null);
 
-    // Real top-level navigation to Authentik's end-session endpoint is the
-    // only reliable way to actually terminate Authentik's own session
-    // cookie (a hidden-iframe approach doesn't reliably work). Backend
-    // includes id_token_hint + post_logout_redirect_uri so Authentik
-    // bounces the browser straight back here once its session is cleared.
     final logoutUrl = result?['idp_logout_url'] as String?;
     if (logoutUrl != null) {
       html.window.location.href = logoutUrl;

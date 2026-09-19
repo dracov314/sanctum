@@ -1,8 +1,3 @@
-// Library home — the site's real landing page. Systems grid is pixel-exact
-// per the design handoff (isLibrary/isLibraryGrid, Sanctum TTRPG App.dc.html
-// L46-78). Per-system landing page (book browsing) has no equivalent in the
-// mockup at all — the design handoff only ever covered Fuzion's tooling — so
-// that part is real functionality styled to match, not a ported design.
 
 import 'dart:async';
 // ignore: avoid_web_libraries_in_flutter
@@ -183,10 +178,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final systemsAsync = ref.watch(gameSystemsProvider);
-    // Cross-system book search (no `system` param) — the box also does
-    // double duty filtering the systems grid below by name, but a real
-    // library search should find content by title/author/full-text
-    // regardless of which system it's filed under, not just system names.
     final bookSearchAsync = _bookQuery.isEmpty ? null : ref.watch(booksProvider(BookQuery(q: _bookQuery)));
 
     return PageChrome(
@@ -266,8 +257,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               const SizedBox(height: 20),
             ],
-            // Only needed to separate from the search results block above it —
-            // redundant with the page's own "Game Systems" heading otherwise.
             if (bookSearchAsync != null) ...[
               const Text('Browse by System', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kAccent, letterSpacing: 0.5)),
               const SizedBox(height: 10),
@@ -294,8 +283,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               Column(children: [for (final s in filtered) _SystemListRow(system: s)])
             else
               LayoutBuilder(builder: (context, constraints) {
-                // grid-template-columns: repeat(auto-fill, minmax(230px,1fr)) —
-                // as many 230px+ columns as fit, each stretched to fill the row.
                 const spacing = 10.0, minTileWidth = 230.0;
                 final cols = ((constraints.maxWidth + spacing) / (minTileWidth + spacing)).floor().clamp(1, 999);
                 final tileWidth = (constraints.maxWidth - spacing * (cols - 1)) / cols;
@@ -363,12 +350,6 @@ class _SystemCard extends StatelessWidget {
     final books = system['book_count'] as int? ?? 0;
 
     return InkWell(
-      // Every system card leads to the Library's own per-system book
-      // browsing page — no exceptions. Fuzion's game-management tooling
-      // (Games/Characters/Sessions) is reached via the "Campaigns" / "My
-      // Characters" sidebar destinations instead, same as every other
-      // cross-system aggregate on this site — clicking through the Library
-      // should never be a shortcut into that.
       onTap: () => context.go('/library/system/${system['id']}'),
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -393,9 +374,6 @@ class _SystemCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text('$books books', style: const TextStyle(fontSize: 11, color: kT68)),
           ])),
-          // Every card is identical now, Fuzion included — no accent
-          // border, no badge, same plain chevron (2026-08-10 correction:
-          // the Library grid is books-only for every system, uniformly).
           const Text('›', style: TextStyle(fontSize: 13, color: kT55)),
         ]),
       ),
@@ -528,11 +506,7 @@ class _SystemListRow extends StatelessWidget {
   }
 }
 
-// ── Per-system landing page (real book browsing, no mockup equivalent) ─────
 
-// Book category taxonomy (order / labels / grouping) now lives in
-// providers/library_provider.dart — shared with the session room's Fuzion
-// Resources panel. Local aliases keep this file's call sites unchanged.
 String _categoryLabel(String? cat) => bookCategoryLabel(cat);
 int _categoryRank(String? cat) => bookCategoryRank(cat);
 
@@ -561,10 +535,6 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
   @override
   Widget build(BuildContext context) {
     final systemsAsync = ref.watch(gameSystemsProvider);
-    // Empty query: full unfiltered list for category-grouped folder browsing.
-    // Non-empty query: hit the backend search instead of filtering client-side
-    // — it matches each book's own extracted page text (including OCR'd scans),
-    // not just title/author, so a rules term finds the book that mentions it.
     final booksAsync = _query.isEmpty
         ? ref.watch(systemBooksProvider((systemId: widget.systemId, tag: _tagFilter)))
         : ref.watch(booksProvider(BookQuery(q: _query, system: widget.systemId, tag: _tagFilter)));
@@ -604,8 +574,6 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
                   const SizedBox(height: 2),
                   Text('$count ${count == 1 ? 'book' : 'books'} in library', style: const TextStyle(fontSize: 11, color: kT68)),
                 ])),
-                // Bulk ZIP export is admin-only unless the instance opts into
-                // open downloads; non-admins read books in-app via the reader.
                 if (isAdmin || (ref.watch(authProvider).value?.libraryDownloadsOpen ?? false))
                   Padding(padding: const EdgeInsets.only(bottom: 10), child: TagButton('⬇ Download ZIP', () => _downloadZip(widget.systemId))),
               ]),
@@ -691,8 +659,6 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
     final genreCtrl = TextEditingController(text: system['genre'] as String? ?? '');
     final builderCtrl = TextEditingController(text: system['character_builder_url'] as String? ?? '');
     String? selectedParentId = system['parent_id'] as String?;
-    // One-time snapshot for the picker — the list doesn't need to react to
-    // changes while this dialog is open.
     final allSystems = (ref.read(gameSystemsProvider).valueOrNull ?? [])
         .where((s) => s['id'] != system['id'])
         .toList();
@@ -767,9 +733,6 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
     );
   }
 
-  // Re-fetch after a favorite toggle so the "Favorites only" filter (which
-  // reads is_favorited off the already-fetched list) doesn't judge new stars
-  // against a stale snapshot.
   void _refreshBooks() {
     ref.invalidate(systemBooksProvider((systemId: widget.systemId, tag: _tagFilter)));
     if (_query.isNotEmpty) ref.invalidate(booksProvider(BookQuery(q: _query, system: widget.systemId, tag: _tagFilter)));
