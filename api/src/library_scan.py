@@ -1,24 +1,13 @@
-"""Book discovery scan: find new PDFs on disk, register them, flag missing ones.
+"""Book discovery scan: register new PDFs on disk, flag missing ones.
 
-Own implementation.py + categories.py + metadata.py (the
-book-relevant slice only — a fuller scan would also cover maps/tokens/audio, but this
-assets.py already has its own discovery scan for maps/tokens, and there's no
-Sanctum audio feature).
+book_indexing.py only processes existing Book rows; this walks
+/library/books/<system>/... to find files with no row yet.
 
-This is what actually answers "the library is scanned periodically for new
-PDFs": book_indexing.py's background loop only (re-)processes Book rows that
-already exist in Postgres; this module is the step before that — walking
-/library/books/<system>/... to notice files with no row yet, and flagging rows
-whose file has since vanished from disk.
-
-Three manual-scan modes:
-  - "new"     (default): register new files, flag/unflag missing ones, leave
-              existing rows' metadata untouched.
+Manual-scan modes:
+  - "new"     (default): register new files, flag/unflag missing ones.
   - "missing": also fill empty metadata fields from a sidecar .opf file.
-  - "replace": also overwrite metadata fields wherever a sidecar .opf provides
-              a value.
-Sidecar files are optional — with none present (as of writing, this library
-has zero .opf files), "missing"/"replace" behave identically to "new".
+  - "replace": also overwrite metadata wherever a sidecar .opf has a value.
+Without sidecar files, "missing"/"replace" behave like "new".
 """
 import logging
 import os
@@ -37,6 +26,7 @@ logger = logging.getLogger("sanctum.library_scan")
 
 METADATA_MODES = ("new", "missing", "replace")
 
+# ── Category inference ───────
 
 CATEGORY_MAP = {
     "core": ["core", "rulebook", "rules", "phb", "dmg", "mm", "basic"],
@@ -105,7 +95,7 @@ def guess_category(relative_path: str) -> str:
     it doesn't match a keyword, its name is used verbatim as a custom category.
     """
     segments = relative_path.replace("\\", "/").split("/")
-    folder_segments = segments[:-1]
+    folder_segments = segments[:-1]  # drop the filename
     if len(folder_segments) > 2:
         top_category_folder = folder_segments[2]
         matched = _match_category(top_category_folder)
@@ -126,6 +116,7 @@ def agnostic_category(relative_path: str) -> str:
     return UNCATEGORIZED
 
 
+# ── OPF sidecar metadata ───────
 
 _OPF_NS = {
     "dc": "http://purl.org/dc/elements/1.1/",
@@ -226,6 +217,7 @@ def _title_from_filename(filename: str) -> str:
     return Path(filename).stem.replace("_", " ").replace("-", " ").strip()
 
 
+# ── Discovery walk + missing-file reconciliation ────────────────────────────
 
 def _walk_book_files(books_dir: Path):
     """Yield (root, filename, relative_path) for every .pdf under books_dir."""
@@ -269,6 +261,7 @@ async def scan_new_books(db: AsyncSession, metadata_mode: str = "new") -> dict:
 
         system = system_cache.get(system_slug)
         if system is None:
+            # Match by slug OR name: older system rows have no slug, and a slug-only lookup would duplicate them.
             system = (await db.execute(
                 select(GameSystem).where(
                     (GameSystem.slug == system_slug) | (GameSystem.name == system_name)

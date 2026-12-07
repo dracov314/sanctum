@@ -1,19 +1,14 @@
-"""Standalone PDF text-extraction worker for the isolated extraction subprocess.
+"""PDF text-extraction worker, run inside the isolated child process.
 
-Own implementation.py. This module is the entry point
-run inside the spawned child process created by ``_subprocess.extract_text_isolated``.
-It deliberately imports nothing from the rest of the ``src`` package — only
-``fitz`` (always needed) and, when OCR is configured, ``PIL``/``pytesseract`` —
-so a throwaway extraction process never touches the DB engine or app state.
-
-Keep the extraction logic in ``run`` behaviourally identical to
-``_subprocess.extract_text_from_pdf`` (the in-process reference).
+Imports nothing from ``src`` (only ``fitz`` and, for OCR, ``PIL``/``pytesseract``)
+so the child never touches the DB or app state. Keep ``run`` in step with
+``_subprocess.extract_text_from_pdf``.
 """
 
 import os
 import pickle
 
-import fitz
+import fitz  # PyMuPDF
 
 
 def _ocr_settings() -> tuple[bool, str]:
@@ -83,6 +78,8 @@ def ocr_page(filepath: str, page_index: int, languages: str, dpi: int | None = N
     doc = fitz.open(filepath)
     try:
         page = doc[page_index]
+        # A page that already has embedded text was handled in the fast phase;
+        # OCRing it again would duplicate content in the index.
         if page.get_text().strip():
             return ""
         return _ocr_page(page, languages, dpi=dpi)
@@ -111,7 +108,7 @@ def _ocr_scale(dpi: int | None = None) -> float:
             value = float(os.environ.get("OCR_DPI", "150"))
         except ValueError:
             value = 150.0
-    value = max(72.0, min(value, 600.0))
+    value = max(72.0, min(value, 600.0))  # clamp to a sane range
     return value / 72.0
 
 

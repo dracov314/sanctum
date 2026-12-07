@@ -1,3 +1,10 @@
+// Invite-link landing page — reached at /join/:token, works logged-out.
+//
+// Valid + signed in  → "Accept invite" joins the campaign.
+// Valid + signed out → sign in / create an account inline (the invite is its
+//                      own authorization to register), then the page flips to
+//                      the accept state. SSO stashes the token first so the
+//                      round-trip back to "/" can resume the join.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,6 +123,7 @@ class _AcceptButtonState extends ConsumerState<_AcceptButton> {
   @override
   void initState() {
     super.initState();
+    // We're here and authenticated — the SSO-resume stash has done its job.
     clearPendingInvite();
   }
 
@@ -172,7 +180,7 @@ class _AuthGate extends ConsumerStatefulWidget {
 class _AuthGateState extends ConsumerState<_AuthGate> {
   final _user = TextEditingController();
   final _pass = TextEditingController();
-  bool _register = true;
+  bool _register = true; // an invited person most often needs a new account
   bool _busy = false;
   String? _error;
 
@@ -197,6 +205,8 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
       _busy = false;
       _error = err;
     });
+    // On success authProvider flips to a user and the parent swaps in the
+    // accept button automatically.
   }
 
   @override

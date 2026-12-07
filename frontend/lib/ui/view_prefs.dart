@@ -1,10 +1,11 @@
+// Per-viewer view preferences (grid vs list, sort order) in localStorage. Not
+// shared; falls back cleanly when storage is unavailable.
 
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
+import 'package:web/web.dart' as html;
 
 String? _get(String key) {
   try {
-    return html.window.localStorage[key];
+    return html.window.localStorage.getItem(key);
   } catch (_) {
     return null;
   }
@@ -12,7 +13,7 @@ String? _get(String key) {
 
 void _set(String key, String value) {
   try {
-    html.window.localStorage[key] = value;
+    html.window.localStorage.setItem(key, value);
   } catch (_) {}
 }
 

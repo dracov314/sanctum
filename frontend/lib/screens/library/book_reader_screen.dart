@@ -1,7 +1,6 @@
-// ignore: avoid_web_libraries_in_flutter
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
+import 'package:web/web.dart' as html;
 import 'dart:ui_web' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -29,7 +28,7 @@ class BookReaderScreen extends ConsumerStatefulWidget {
 
 class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   late final String _viewType;
-  html.IFrameElement? _iframe;
+  html.HTMLIFrameElement? _iframe;
   bool _searchOpen = false;
   bool _tocOpen = false;
 
@@ -42,6 +41,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   final FocusNode _keyFocus = FocusNode();
   final Set<int> _preloaded = {};
 
+  // Zoom shared by Page/Spread viewers so the toolbar and pinch drive one transform. Resets on page turn.
   static const _minScale = 1.0;
   static const _maxScale = 4.0;
   static const _zoomStep = 1.25;
@@ -59,7 +59,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     _transformController.addListener(_syncZoomField);
     _viewType = 'pdf-${widget.bookId}';
     ui.platformViewRegistry.registerViewFactory(_viewType, (int _) {
-      final el = html.IFrameElement()
+      final el = html.HTMLIFrameElement()
         ..src = '/api/library/books/${widget.bookId}/file#page=$_currentPage'
         ..style.border = 'none'
         ..style.width = '100%'
@@ -126,7 +126,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   String get _prefsKey => 'sanctum_reader_${widget.bookId}';
 
   void _loadPrefs() {
-    final raw = html.window.localStorage[_prefsKey];
+    final raw = html.window.localStorage.getItem(_prefsKey);
     if (raw == null) return;
     try {
       final data = jsonDecode(raw) as Map<String, dynamic>;
@@ -138,17 +138,19 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       );
       _spreadOffset = (data['spreadOffset'] as num?)?.toInt() ?? 0;
     } catch (_) {
+      // Corrupt/old prefs blob — fall back to defaults rather than crash the reader.
     }
   }
 
   void _savePrefs() {
-    html.window.localStorage[_prefsKey] = jsonEncode({
+    html.window.localStorage.setItem(_prefsKey, jsonEncode({
       'page': _currentPage,
       'mode': _mode.name,
       'spreadOffset': _spreadOffset,
-    });
+    }));
   }
 
+  // The preloader and the visible image must request the same width to hit the browser cache.
   static const _pageWidth = 1600;
   static const _spreadWidth = 1000;
 
@@ -168,6 +170,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     if (_totalPages == 0) return;
     var page = target.clamp(1, _totalPages);
     if (_mode == _ReaderMode.spread) {
+      // Snap to the left page of the pair the target page belongs to.
       final leftForTarget = _spreadOffset == 1 ? page % 2 != 0 : (page % 2 == 0 || page == 1);
       if (!leftForTarget) page -= 1;
     }
@@ -239,6 +242,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final bookAsync = ref.watch(singleBookProvider(widget.bookId));
+    // If the page has selectable text, the swipe-to-turn and free-pan gestures step
+    // aside for the overlay's drag-to-select.
     final currentWords =
         ref.watch(pageWordsProvider((bookId: widget.bookId, page: _currentPage)));
     final hasWords = currentWords.maybeWhen(
@@ -258,8 +263,11 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
             WidgetsBinding.instance.addPostFrameCallback((_) => _preloadAdjacent());
           }
           final isPdf = book['mime_type'] == 'application/pdf';
+          // Raw-file access (native PDF mode + Download): admin-only unless
+          // LIBRARY_DOWNLOAD_POLICY=all. Everyone else reads the server-rendered pages.
           final auth = ref.watch(authProvider).value;
           final canRawFile = (auth?.isAdmin ?? false) || (auth?.libraryDownloadsOpen ?? false);
+          // Non-PDF items have no page images: always use the raw-file view.
           var effectiveMode = isPdf ? _mode : _ReaderMode.pdf;
           if (!canRawFile && effectiveMode == _ReaderMode.pdf && isPdf) {
             effectiveMode = _ReaderMode.page;
@@ -316,6 +324,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                 child: Row(children: [
                   Expanded(
                     child: GestureDetector(
+                      // With selectable text a drag belongs to the overlay: null disables this recognizer.
                       onHorizontalDragEnd: hasWords ? null : _onSwipe,
                       child: Container(
                         key: _viewerKey,
@@ -428,6 +437,8 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Back/title pinned left; nav/mode/zoom fill the middle (scroll when narrow);
+    // contents/bookmark/search/download pinned right.
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -539,6 +550,7 @@ class _Toolbar extends StatelessWidget {
 class _ModeToggle extends StatelessWidget {
   final _ReaderMode mode;
   final ValueChanged<_ReaderMode> onModeChange;
+  // The raw-file "PDF" mode is admin-only (anti-piracy); hidden otherwise.
   final bool allowPdf;
   const _ModeToggle({required this.mode, required this.onModeChange, this.allowPdf = false});
 
@@ -573,9 +585,8 @@ class _ModeToggle extends StatelessWidget {
   }
 }
 
-/// Same visual weight as `_ModeToggle`'s segments, but a single standalone
-/// on/off button with a visible label instead of an icon-only `_IconBtn` —
-/// used for "Cover" since a tooltip alone made the affordance too easy to miss.
+/// Like `_ModeToggle`'s segments, but a single labeled on/off button: a tooltip
+/// alone made "Cover" too easy to miss.
 class _LabeledToggle extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -609,12 +620,8 @@ class _LabeledToggle extends StatelessWidget {
   }
 }
 
-/// −/+ buttons around a typeable percentage field showing [controller]'s
-/// current scale — drives the same `InteractiveViewer` transform pinch-zoom
-/// does, via [onZoomIn]/[onZoomOut]/[onZoomCommit], rather than a separate
-/// independent zoom state. Bold text glyphs instead of Material's
-/// remove/add icons — those rendered too thin/faint to notice at this size,
-/// same reasoning as the back button's literal "←" character.
+/// −/+ around a typeable percentage, driving the same transform as pinch-zoom.
+/// Text glyphs, since Material's remove/add icons render too faint at this size.
 class _ZoomControl extends StatelessWidget {
   final TransformationController controller;
   final double minScale;
@@ -974,3 +981,4 @@ class _SnippetText extends StatelessWidget {
   }
 }
 
+// Bookmark button and sheet live in reader/bookmark_sheet.dart.

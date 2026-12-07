@@ -1,3 +1,5 @@
+// Per-system line-art icons as SVG path data, drawn by a minimal SVG path parser
+// (M/L/H/V/C/S/A/Z, abs+rel).
 
 import 'package:flutter/material.dart';
 import 'dart:math' as math;
@@ -33,8 +35,7 @@ const kSystemIconKeys = <String, String>{
 
 String iconKeyForSystem(String systemName) => kSystemIconKeys[systemName] ?? 'die';
 
-/// Outline SVG-path icon: 24x24 viewBox, stroke-only, matching the handoff's
-/// `stroke="rgba(230,215,190,0.7)" strokeWidth="1.6"` line-art style.
+/// Outline SVG-path icon: 24x24 viewBox, stroke-only (rgba(230,215,190,0.7), width 1.6).
 class SystemIcon extends StatelessWidget {
   final String iconKey;
   final double size;
@@ -56,7 +57,7 @@ class _SvgPathPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final path = parseSvgPath(d);
-    final scale = size.width / 24.0;
+    final scale = size.width / 24.0; // viewBox is 0 0 24 24
     canvas.save();
     canvas.scale(scale, scale);
     final paint = Paint()
@@ -73,8 +74,7 @@ class _SvgPathPainter extends CustomPainter {
   bool shouldRepaint(_SvgPathPainter oldDelegate) => oldDelegate.d != d || oldDelegate.color != color;
 }
 
-/// Minimal SVG path-data parser — supports the commands actually used by the
-/// handoff's icon set: M/m, L/l, H/h, V/v, C/c, S/s, A/a, Z/z.
+/// Minimal SVG path-data parser: M/m, L/l, H/h, V/v, C/c, S/s, A/a, Z/z.
 Path parseSvgPath(String d) {
   final path = Path();
   final tokens = RegExp(r'[MmLlHhVvCcSsAaZz]|-?\d*\.?\d+(?:[eE][+-]?\d+)?')
@@ -190,6 +190,8 @@ Path parseSvgPath(String d) {
   return path;
 }
 
+// SVG elliptical-arc-to-bezier conversion (endpoint -> center parameterization,
+// per the SVG 1.1 spec appendix), approximated with cubic bezier segments.
 void _arcTo(Path path, double x0, double y0, double rx, double ry, double rotDeg,
     bool largeArc, bool sweep, double x1, double y1) {
   if (rx == 0 || ry == 0) { path.lineTo(x1, y1); return; }
@@ -229,10 +231,12 @@ void _arcTo(Path path, double x0, double y0, double rx, double ry, double rotDeg
   if (!sweep && dTheta > 0) dTheta -= 2 * math.pi;
   if (sweep && dTheta < 0) dTheta += 2 * math.pi;
 
+  // Split into <= 90-degree cubic bezier segments.
   final segments = (dTheta.abs() / (math.pi / 2)).ceil().clamp(1, 8);
   final delta = dTheta / segments;
   final t = 4 / 3 * math.tan(delta / 4);
   var thetaI = theta1;
+  // Point on ellipse at parameter th (rotated by phi) and its derivative.
   double ellipseX(double th) => cx + rxAbs * math.cos(th) * cosPhi - ryAbs * math.sin(th) * sinPhi;
   double ellipseY(double th) => cy + rxAbs * math.cos(th) * sinPhi + ryAbs * math.sin(th) * cosPhi;
   double derivX(double th) => -rxAbs * math.sin(th) * cosPhi - ryAbs * math.cos(th) * sinPhi;

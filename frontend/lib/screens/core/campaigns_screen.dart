@@ -1,3 +1,7 @@
+// "My Campaigns" — every campaign you own or are a member of. System-agnostic:
+// talks only to the generic /api/campaigns backend. A game-system module can
+// layer richer game management on top (Fuzion does), but this list and the
+// campaign detail screen work on their own.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,46 +56,125 @@ class CampaignsScreen extends ConsumerWidget {
   Future<void> _newCampaign(BuildContext context, WidgetRef ref) async {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    // One field each to start; the + under a list appends another.
+    final charCtrls = [TextEditingController()];
+    final derivedCtrls = [TextEditingController()];
+    final skillCtrls = [TextEditingController()];
+    List<String> names(List<TextEditingController> ctrls) =>
+        ctrls.map((c) => c.text.trim()).where((t) => t.isNotEmpty).toList();
     final created = await showDialog<bool>(
       context: context,
       builder: (ctx) => Dialog(
         backgroundColor: kCard,
+        insetPadding: const EdgeInsets.all(24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 960),
           child: Padding(
             padding: const EdgeInsets.all(20),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('New campaign', style: serif(15, color: kT100)),
-              const SizedBox(height: 12),
-              const FieldLabel('NAME'),
-              const SizedBox(height: 4),
-              RefInput(nameCtrl, hint: 'Campaign name'),
-              const SizedBox(height: 10),
-              const FieldLabel('DESCRIPTION'),
-              const SizedBox(height: 4),
-              RefInput(descCtrl, hint: 'Optional', maxLines: 3),
-              const SizedBox(height: 16),
-              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                PillButtonOutlined('Cancel', () => Navigator.pop(ctx, false)),
-                const SizedBox(width: 8),
-                PillButton('Create', () async {
-                  if (nameCtrl.text.trim().isEmpty) return;
-                  await ref.read(campaignsProvider.notifier)
-                      .create(nameCtrl.text.trim(), description: descCtrl.text.trim());
-                  if (ctx.mounted) Navigator.pop(ctx, true);
-                }),
-              ]),
-            ]),
+            child: StatefulBuilder(
+              builder: (ctx, setDialogState) {
+                final lists = [
+                  _nameList('CHARACTERISTICS', 'e.g. Strength', charCtrls, setDialogState),
+                  _nameList('DERIVED STATS', 'e.g. Hit Points', derivedCtrls, setDialogState),
+                  _nameList('STARTING SKILLS', 'Everyman skills, e.g. Perception', skillCtrls, setDialogState),
+                ];
+                // Title and buttons stay put; everything between scrolls.
+                return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('New campaign', style: serif(15, color: kT100)),
+                  const SizedBox(height: 12),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const FieldLabel('NAME'),
+                        const SizedBox(height: 4),
+                        RefInput(nameCtrl, hint: 'Campaign name'),
+                        const SizedBox(height: 10),
+                        const FieldLabel('DESCRIPTION'),
+                        const SizedBox(height: 4),
+                        RefInput(descCtrl, hint: 'Optional', maxLines: 3),
+                        const SizedBox(height: 14),
+                        // Side by side when there's room, stacked on narrow screens.
+                        LayoutBuilder(
+                          builder: (_, box) => box.maxWidth >= 640
+                              ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  for (var i = 0; i < lists.length; i++) ...[
+                                    if (i > 0) const SizedBox(width: 16),
+                                    Expanded(child: lists[i]),
+                                  ],
+                                ])
+                              : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                  for (var i = 0; i < lists.length; i++) ...[
+                                    if (i > 0) const SizedBox(height: 14),
+                                    lists[i],
+                                  ],
+                                ]),
+                        ),
+                      ]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                    PillButtonOutlined('Cancel', () => Navigator.pop(ctx, false)),
+                    const SizedBox(width: 8),
+                    PillButton('Create', () async {
+                      if (nameCtrl.text.trim().isEmpty) return;
+                      await ref.read(campaignsProvider.notifier).create(
+                        nameCtrl.text.trim(),
+                        description: descCtrl.text.trim(),
+                        characteristics: names(charCtrls),
+                        derivedStats: names(derivedCtrls),
+                        startingSkills: names(skillCtrls),
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx, true);
+                    }),
+                  ]),
+                ]);
+              },
+            ),
           ),
         ),
       ),
     );
     if (created == true && context.mounted) {
+      // Land on the new campaign.
       final list = ref.read(campaignsProvider).value ?? [];
       final match = list.where((c) => c['name'] == nameCtrl.text.trim()).toList();
       if (match.isNotEmpty) context.go('/campaigns/${match.last['id']}');
     }
   }
+
+  /// A labelled stack of one-name-per-field inputs: + appends a field, and
+  /// each field gets an × once there's more than one.
+  Widget _nameList(String label, String hint, List<TextEditingController> ctrls,
+          StateSetter setDialogState) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        FieldLabel(label),
+        const SizedBox(height: 4),
+        for (final c in ctrls) ...[
+          Row(children: [
+            Expanded(child: RefInput(c, hint: hint)),
+            if (ctrls.length > 1)
+              InkWell(
+                onTap: () => setDialogState(() => ctrls.remove(c)),
+                borderRadius: BorderRadius.circular(10),
+                child: const Padding(
+                  padding: EdgeInsets.only(left: 4),
+                  child: Icon(Icons.close, size: 14, color: kT55),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 6),
+        ],
+        InkWell(
+          onTap: () => setDialogState(() => ctrls.add(TextEditingController())),
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(border: Border.all(color: kBorderDim), borderRadius: BorderRadius.circular(10)),
+            child: const Icon(Icons.add, size: 13, color: kT55),
+          ),
+        ),
+      ]);
 }
 
 class _CampaignCard extends ConsumerWidget {

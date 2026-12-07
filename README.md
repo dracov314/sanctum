@@ -21,10 +21,10 @@ Released under **AGPL-3.0**.
 
 ## Status
 
-**v1.0.0.** The core is complete and stable: a game-system library with a real
-PDF reader (text index, search, OCR), per-campaign wikis, maps and tokens, a
-system-agnostic live session room, account management, and guest / invite
-access. It runs a live game group off a private trunk, and the public build
+**v1.1.0.** The core is complete and stable: a game-system library with a real
+PDF reader (text index, search, OCR), per-campaign wikis, maps and tokens,
+character sheets shaped by each campaign, a system-agnostic live session room,
+account management, and guest / invite access. It runs a live game group off a private trunk, and the public build
 tracks that trunk.
 
 On the roadmap:
@@ -36,9 +36,7 @@ On the roadmap:
   the seam is public.
 - **Library** — richer metadata editing, bulk ingestion, deeper per-system
   organisation.
-- **Reader** — text-selection bookmarks, `dart:html` → `package:web` migration.
-- **Service-account `dev` tier** — the automation login gains an opt-in
-  `/dev/*` diagnostics namespace in a later release.
+- **Reader** — text-selection bookmarks.
 
 Issues and PRs welcome.
 
@@ -49,18 +47,22 @@ Issues and PRs welcome.
   (Sanctum does its own text extraction + OCR).
 - **Campaigns** — members, per-campaign wiki (Markdown + `[[wiki links]]` +
   page hierarchy), resources, session notes, file attachments.
+- **Character sheets** — the GM defines a campaign's characteristics, derived
+  stats (with formulas) and starting skills; every character gets a parchment
+  sheet built from them, with free-text values, inventory, and autosave.
 - **Maps & Tokens** — upload, tag, and favourite battle maps and token art.
 - **Session Room** — a live, system-agnostic play screen: shared activity feed,
   chat, an `NdM+K` dice roller with quick-roll buttons and private rolls, and
   GM session start/end. A game system can register its own focused room.
 - **Accounts** — local username/password, any external OpenID Connect
   provider (auto-discovered, no specific IdP required), or both. Optional
-  service/automation account for CI, monitoring, or an assistant.
+  service/automation account for CI or monitoring, with an opt-in `dev` role
+  that adds read-only diagnostics (`/api/dev/version`, `/health`, `/config`).
 - **Discord bot** (optional) — session-room roll relay and session logging.
 
 ## What's *not* included
 
-The per-game-system automation layer (character sheets, the dice/combat
+The per-game-system automation layer (rules-aware sheets, the dice/combat
 engine, system-specific rules tooling) and the maintainer's private PDF
 library and campaign data are not part of this repository. Sanctum is built so
 a game system plugs in through the module seam

@@ -1,14 +1,36 @@
+// Login. The form depends on GET /api/auth/config: SSO, local username/password,
+// or both. The public build ships local-only.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/auth_provider.dart';
 import '../../ui/chrome.dart';
 
-class LoginScreen extends ConsumerWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
+  // Once true, skip straight to the SSO redirect instead of showing this
+  // screen at all - unless the user has explicitly asked for local login.
+  bool _useLocalInstead = false;
+  bool _redirected = false;
+
+  void _maybeAutoRedirect(Map<String, dynamic> c) {
+    if (_redirected || _useLocalInstead) return;
+    if (c['oidc_enabled'] != true) return;
+    _redirected = true;
+    // Post-frame: never trigger a real navigation from inside build().
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(authProvider.notifier).login();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final cfg = ref.watch(authConfigProvider);
     return Scaffold(
       backgroundColor: kBg,
@@ -33,6 +55,24 @@ class LoginScreen extends ConsumerWidget {
                 final oidc = c['oidc_enabled'] == true;
                 final local = c['local_enabled'] == true;
                 final providerName = (c['oidc_provider_name'] as String?)?.trim();
+
+                // SSO available and no local login asked for: redirect straight to SSO, showing a brief loader.
+                if (oidc && !_useLocalInstead) {
+                  _maybeAutoRedirect(c);
+                  return Column(mainAxisSize: MainAxisSize.min, children: [
+                    const SizedBox(
+                        height: 24, width: 24, child: CircularProgressIndicator(strokeWidth: 2, color: kAccent)),
+                    if (local) ...[
+                      const SizedBox(height: 24),
+                      TextButton(
+                        onPressed: () => setState(() => _useLocalInstead = true),
+                        child: const Text('Use local login instead',
+                            style: TextStyle(fontSize: 12, color: kLink)),
+                      ),
+                    ],
+                  ]);
+                }
+
                 return Column(mainAxisSize: MainAxisSize.min, children: [
                   if (local)
                     _LocalAuthForm(allowRegister: c['allow_registration'] == true),

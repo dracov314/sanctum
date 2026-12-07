@@ -1,7 +1,7 @@
+// Library home: the systems grid and each system's book browsing page.
 
 import 'dart:async';
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
+import 'package:web/web.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -178,6 +178,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final systemsAsync = ref.watch(gameSystemsProvider);
+    // Cross-system book search (no `system` param); the same box also filters the
+    // systems grid by name.
     final bookSearchAsync = _bookQuery.isEmpty ? null : ref.watch(booksProvider(BookQuery(q: _bookQuery)));
 
     return PageChrome(
@@ -257,6 +259,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               ),
               const SizedBox(height: 20),
             ],
+            // Only needed to separate from the search results block above it —
+            // redundant with the page's own "Game Systems" heading otherwise.
             if (bookSearchAsync != null) ...[
               const Text('Browse by System', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kAccent, letterSpacing: 0.5)),
               const SizedBox(height: 10),
@@ -283,6 +287,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               Column(children: [for (final s in filtered) _SystemListRow(system: s)])
             else
               LayoutBuilder(builder: (context, constraints) {
+                // grid-template-columns: repeat(auto-fill, minmax(230px,1fr)) —
+                // as many 230px+ columns as fit, each stretched to fill the row.
                 const spacing = 10.0, minTileWidth = 230.0;
                 final cols = ((constraints.maxWidth + spacing) / (minTileWidth + spacing)).floor().clamp(1, 999);
                 final tileWidth = (constraints.maxWidth - spacing * (cols - 1)) / cols;
@@ -350,6 +356,8 @@ class _SystemCard extends StatelessWidget {
     final books = system['book_count'] as int? ?? 0;
 
     return InkWell(
+      // Every system card opens the Library's book page for that system. Game tooling
+      // is reached via Campaigns / My Characters, never through the Library.
       onTap: () => context.go('/library/system/${system['id']}'),
       borderRadius: BorderRadius.circular(8),
       child: Container(
@@ -374,6 +382,7 @@ class _SystemCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text('$books books', style: const TextStyle(fontSize: 11, color: kT68)),
           ])),
+          // Every card looks the same, Fuzion included.
           const Text('›', style: TextStyle(fontSize: 13, color: kT55)),
         ]),
       ),
@@ -506,7 +515,9 @@ class _SystemListRow extends StatelessWidget {
   }
 }
 
+// ── Per-system landing page (real book browsing, no mockup equivalent) ─────
 
+// Category taxonomy lives in providers/library_provider.dart; local aliases.
 String _categoryLabel(String? cat) => bookCategoryLabel(cat);
 int _categoryRank(String? cat) => bookCategoryRank(cat);
 
@@ -535,6 +546,8 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
   @override
   Widget build(BuildContext context) {
     final systemsAsync = ref.watch(gameSystemsProvider);
+    // Empty query: full list for folder browsing. Otherwise the backend search, which
+    // also matches extracted page text (OCR included).
     final booksAsync = _query.isEmpty
         ? ref.watch(systemBooksProvider((systemId: widget.systemId, tag: _tagFilter)))
         : ref.watch(booksProvider(BookQuery(q: _query, system: widget.systemId, tag: _tagFilter)));
@@ -574,6 +587,8 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
                   const SizedBox(height: 2),
                   Text('$count ${count == 1 ? 'book' : 'books'} in library', style: const TextStyle(fontSize: 11, color: kT68)),
                 ])),
+                // Bulk ZIP export is admin-only unless the instance opts into
+                // open downloads; non-admins read books in-app via the reader.
                 if (isAdmin || (ref.watch(authProvider).value?.libraryDownloadsOpen ?? false))
                   Padding(padding: const EdgeInsets.only(bottom: 10), child: TagButton('⬇ Download ZIP', () => _downloadZip(widget.systemId))),
               ]),
@@ -651,7 +666,7 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
   }
 
   void _downloadZip(String systemId) {
-    html.AnchorElement(href: '/api/library/systems/$systemId/download').click();
+    (html.HTMLAnchorElement()..href = '/api/library/systems/$systemId/download').click();
   }
 
   Future<void> _editSystem(BuildContext context, WidgetRef ref, Map<String, dynamic> system) async {
@@ -659,6 +674,8 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
     final genreCtrl = TextEditingController(text: system['genre'] as String? ?? '');
     final builderCtrl = TextEditingController(text: system['character_builder_url'] as String? ?? '');
     String? selectedParentId = system['parent_id'] as String?;
+    // One-time snapshot for the picker — the list doesn't need to react to
+    // changes while this dialog is open.
     final allSystems = (ref.read(gameSystemsProvider).valueOrNull ?? [])
         .where((s) => s['id'] != system['id'])
         .toList();
@@ -733,6 +750,9 @@ class _SystemLandingScreenState extends ConsumerState<SystemLandingScreen> {
     );
   }
 
+  // Re-fetch after a favorite toggle so the "Favorites only" filter (which
+  // reads is_favorited off the already-fetched list) doesn't judge new stars
+  // against a stale snapshot.
   void _refreshBooks() {
     ref.invalidate(systemBooksProvider((systemId: widget.systemId, tag: _tagFilter)));
     if (_query.isNotEmpty) ref.invalidate(booksProvider(BookQuery(q: _query, system: widget.systemId, tag: _tagFilter)));

@@ -8,10 +8,14 @@ class CampaignsNotifier extends AsyncNotifier<List<Map<String, dynamic>>> {
     return data.cast<Map<String, dynamic>>();
   }
 
-  Future<void> create(String name, {String? gameSystemId, String? description}) async {
+  Future<void> create(String name,
+      {String? gameSystemId, String? description, List<String>? characteristics, List<String>? derivedStats, List<String>? startingSkills}) async {
     final body = <String, dynamic>{'name': name};
     if (gameSystemId != null) body['game_system_id'] = gameSystemId;
     if (description != null && description.isNotEmpty) body['description'] = description;
+    if (characteristics != null && characteristics.isNotEmpty) body['characteristics'] = characteristics;
+    if (derivedStats != null && derivedStats.isNotEmpty) body['derived_stats'] = derivedStats;
+    if (startingSkills != null && startingSkills.isNotEmpty) body['starting_skills'] = startingSkills;
     await apiPost('/campaigns', body);
     ref.invalidateSelf();
   }
@@ -131,6 +135,12 @@ Future<void> deleteSessionPoll(String campaignId, String pollId) =>
 final campaignResourcesProvider =
     FutureProvider.family<List<Map<String, dynamic>>, String>((ref, id) async {
   final data = await apiGet('/campaigns/$id/resources') as List;
+  return data.cast<Map<String, dynamic>>();
+});
+
+final campaignCharactersProvider =
+    FutureProvider.family<List<Map<String, dynamic>>, String>((ref, id) async {
+  final data = await apiGet('/campaigns/$id/characters') as List;
   return data.cast<Map<String, dynamic>>();
 });
 

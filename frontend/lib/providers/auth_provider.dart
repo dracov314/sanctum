@@ -1,6 +1,5 @@
 import 'dart:convert';
-// ignore: avoid_web_libraries_in_flutter
-import 'dart:html' as html;
+import 'package:web/web.dart' as html;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/client.dart';
 
@@ -28,6 +27,8 @@ class AuthUser {
   final bool isAdmin;
   final bool hasPassword;
   final bool localAuth;
+  // Instance policy: raw library PDF / whole-system ZIP downloads open to every
+  // signed-in user (vs admin-only). Reading in-app is unaffected either way.
   final bool libraryDownloadsOpen;
 
   const AuthUser({
@@ -149,6 +150,11 @@ class AuthNotifier extends AsyncNotifier<AuthUser?> {
     final result = await apiPost('/auth/logout') as Map<String, dynamic>?;
     state = const AsyncData(null);
 
+    // Real top-level navigation to Authentik's end-session endpoint is the
+    // only reliable way to actually terminate Authentik's own session
+    // cookie (a hidden-iframe approach doesn't reliably work). Backend
+    // includes id_token_hint + post_logout_redirect_uri so Authentik
+    // bounces the browser straight back here once its session is cleared.
     final logoutUrl = result?['idp_logout_url'] as String?;
     if (logoutUrl != null) {
       html.window.location.href = logoutUrl;
@@ -165,13 +171,13 @@ const _pendingInviteKey = 'sanctum_pending_invite';
 
 void setPendingInvite(String token) {
   try {
-    html.window.localStorage[_pendingInviteKey] = token;
+    html.window.localStorage.setItem(_pendingInviteKey, token);
   } catch (_) {}
 }
 
 String? readPendingInvite() {
   try {
-    return html.window.localStorage[_pendingInviteKey];
+    return html.window.localStorage.getItem(_pendingInviteKey);
   } catch (_) {
     return null;
   }
@@ -179,6 +185,6 @@ String? readPendingInvite() {
 
 void clearPendingInvite() {
   try {
-    html.window.localStorage.remove(_pendingInviteKey);
+    html.window.localStorage.removeItem(_pendingInviteKey);
   } catch (_) {}
 }

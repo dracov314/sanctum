@@ -54,6 +54,8 @@ final singleBookProvider = FutureProvider.family<Map<String, dynamic>, String>((
   return data;
 });
 
+// Word bounding boxes for one PDF page — powers the reader's text-selection
+// overlay. Empty `words` means no embedded text layer on that page.
 typedef PageWordsQuery = ({String bookId, int page});
 
 final pageWordsProvider =
@@ -63,6 +65,7 @@ final pageWordsProvider =
   return data;
 });
 
+// Fetches all books for a single system (up to 500) so we can group by category client-side.
 typedef SystemBooksQuery = ({String systemId, String? tag});
 
 final systemBooksProvider = FutureProvider.family<Map<String, dynamic>, SystemBooksQuery>((ref, query) async {
@@ -73,6 +76,9 @@ final systemBooksProvider = FutureProvider.family<Map<String, dynamic>, SystemBo
   return data;
 });
 
+// ── Book category taxonomy ──────────────────────────────────────────────────
+// Shared by the Library's per-system landing page and the session room's
+// Fuzion Resources panel, which mirrors that layout.
 
 const kBookCategoryOrder = [
   'core', 'supplement', 'adventure', 'character-sheet', 'setting', 'reference',
@@ -110,6 +116,8 @@ List<MapEntry<String?, List<Map<String, dynamic>>>> groupBooksByCategory(
     });
 }
 
+// Searches one book's own extracted page text (real full-document search, not
+// just title/metadata) — powers the in-reader search panel.
 final bookPageSearchProvider =
     FutureProvider.family<List<Map<String, dynamic>>, ({String bookId, String q})>((ref, args) async {
   if (args.q.trim().isEmpty) return [];

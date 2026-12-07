@@ -1,16 +1,8 @@
-"""Async orchestration for Sanctum's own PDF indexing pipeline.
+"""Async PDF indexing: page text, OCR and thumbnails for every book.
 
-Own implementation.py + _subprocess.py's
-``ocr_book``, adapted from sync SQLAlchemy Session to Sanctum's AsyncSession.
-The actual CPU/process-bound work (text extraction, OCR, thumbnailing) lives
-in the framework-agnostic ``indexer`` package and runs off the event loop via
-``asyncio.to_thread`` (the isolated child process itself is spawned from that
-thread, so a native crash still can't take down the API server).
-
-This is what makes Sanctum's library self-sufficient instead of a read-only
-dependent on externally-computed metadata: every book gets its own
-page-level full-text index (``book_pages``) and its own generated thumbnail,
-computed by this pipeline, not read from an external source.
+The CPU-bound work lives in the ``indexer`` package and runs off the event loop
+via ``asyncio.to_thread``, in an isolated child process, so a native crash can't
+take down the API.
 """
 import asyncio
 import hashlib
@@ -30,7 +22,7 @@ from .models import Book
 
 logger = logging.getLogger("sanctum.indexing")
 
-_SCAN_INTERVAL = 1800
+_SCAN_INTERVAL = 1800  # seconds between background scan passes
 
 
 def slugify(value: str) -> str:
@@ -48,6 +40,7 @@ def thumbnail_path(book: Book) -> Path:
 
 
 async def _upsert_page(db: AsyncSession, book_id: str, page_number: int, content: str) -> None:
+    # Postgres text rejects NUL bytes; PyMuPDF sometimes extracts one from a bad text layer.
     content = content.replace("\x00", "")
     await db.execute(
         text(
@@ -76,11 +69,9 @@ async def index_book_text(
 ) -> bool:
     """Extract and index text from a PDF for full-text search.
 
-    Text extraction runs in an isolated worker process. Before extraction the
-    book is marked ``index_failed`` and committed, so that even if a native
-    crash escaped the isolation and took down the whole server, the book would
-    already be flagged and skipped on the next scan instead of re-crashing in
-    an endless loop. The flag is cleared on success.
+    Runs in an isolated worker. The book is marked ``index_failed`` and committed
+    first, so a crash that escapes isolation can't loop on the next scan; the
+    flag is cleared on success.
     """
     if book.indexed or book.index_failed or book.mime_type != "application/pdf":
         return False
@@ -92,6 +83,7 @@ async def index_book_text(
 
     logger.debug(f"Indexing: extracting text from '{book.filepath}'")
     try:
+        # text_only: image-only books go to the deferred-OCR queue so a big scan can't stall the sweep.
         pages, used_ocr = await asyncio.to_thread(
             indexer.extract_text_isolated,
             filepath,
@@ -105,6 +97,8 @@ async def index_book_text(
         await db.commit()
         return False
     except TimeoutError:
+        # Cancelled via should_stop — clear the attempt marker so the file is
+        # resumed on the next scan rather than left permanently failed.
         book.index_failed = False
         await db.commit()
         return False
@@ -189,6 +183,7 @@ async def ocr_book(
         if text_out:
             await _upsert_page(db, book.id, i + 1, text_out)
 
+        # Advance even for blank or abandoned pages, so one bad page can't loop the book forever.
         book.ocr_pages_done = i + 1
         await db.commit()
 
@@ -244,6 +239,7 @@ async def scan_and_index(should_stop: Optional[Callable[[], bool]] = None) -> No
                 if not (await asyncio.to_thread(thumbnail_path(book).exists)):
                     await generate_book_thumbnail(book, db)
             except Exception:
+                # One bad file or DB error must not poison the transaction for the rest of the sweep.
                 logger.exception(f"Unexpected error indexing '{book.filename}' — marking failed")
                 await db.rollback()
                 book.index_failed = True

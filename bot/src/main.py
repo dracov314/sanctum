@@ -14,7 +14,8 @@ _COGS = [
     "src.cogs.dice",
     "src.cogs.session",
     "src.cogs.rolls",
-    "src.cogs.character",
+    "src.cogs.voice",
+    "src.cogs.character",   # optional — absent from the public open-core build
 ]
 
 
@@ -33,6 +34,8 @@ class Lorekeeper(commands.Bot):
                 log.info("Optional cog not present, skipping: %s", cog)
 
         if DISCORD_DEV_GUILD_ID:
+            # With a dev guild set, register guild-only: guild + global together shows every
+            # command twice in that guild.
             guild = discord.Object(id=int(DISCORD_DEV_GUILD_ID))
             self.tree.copy_global_to(guild=guild)
             await self.tree.sync(guild=guild)

@@ -13,16 +13,22 @@ def new_uuid():
     return str(uuid.uuid4())
 
 
+# ── Auth ──────────────────────────────────────────────────────────────────────
 
 class User(Base):
     __tablename__ = "users"
     id = Column(Integer, primary_key=True)
+    # OIDC subject for Authentik-backed accounts; the synthetic value
+    # "local:<username>" for local-password accounts (public open-core build).
     authentik_uid = Column(Text, unique=True, nullable=False, index=True)
+    # argon2 hash — set only for local accounts, NULL for OIDC ones.
     password_hash = Column(Text, nullable=True)
     username = Column(Text, nullable=False)
     display_name = Column(Text)
     email = Column(Text)
     is_admin = Column(Boolean, default=False)
+    # An admin can disable an account without deleting it — the user keeps their
+    # data / campaign membership but every request fails auth until re-enabled.
     is_disabled = Column(Boolean, default=False, nullable=False)
     allow_explicit = Column(Boolean, default=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -54,10 +60,13 @@ class Session(Base):
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # OIDC id_token, sent as id_token_hint on logout (needed for the post-logout redirect).
     id_token = Column(Text, nullable=True)
+    # Bumped (throttled) on each request; the automation login checks it.
     last_seen = Column(DateTime(timezone=True), nullable=True)
 
 
+# ── Library ───────────────────────────────────────────────────────────────────
 
 class GameSystem(Base):
     __tablename__ = "game_systems"
@@ -66,6 +75,7 @@ class GameSystem(Base):
     slug = Column(Text)
     genre = Column(Text)
     character_builder_url = Column(Text)
+    # Groups related systems under a parent ("D&D 3.5e" and "D&D 5e" under "D&D"). One level deep.
     parent_id = Column(Text, ForeignKey("game_systems.id", ondelete="SET NULL"), nullable=True)
     books = relationship("Book", back_populates="game_system")
 
@@ -95,13 +105,14 @@ class Book(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
+    # ── PDF indexing state (own pipeline, own pipeline) ────────────────
     indexed = Column(Boolean, default=False, nullable=False)
     index_failed = Column(Boolean, default=False, nullable=False)
     index_error = Column(Text, default="", nullable=False)
     ocr_pending = Column(Boolean, default=False, nullable=False)
     ocr_pages_done = Column(Integer, default=0, nullable=False)
-    ocr_dpi = Column(Integer, nullable=True)
-    is_missing = Column(Boolean, default=False, nullable=False)
+    ocr_dpi = Column(Integer, nullable=True)  # per-book override; None = global default
+    is_missing = Column(Boolean, default=False, nullable=False)  # file no longer on disk
 
     game_system = relationship("GameSystem", back_populates="books")
     bookmarks = relationship("Bookmark", back_populates="book", cascade="all, delete")
@@ -159,7 +170,7 @@ class Favorite(Base):
     __tablename__ = "favorites"
     id = Column(Integer, primary_key=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    item_type = Column(Text, nullable=False)
+    item_type = Column(Text, nullable=False)  # "book" | "map" | "token"
     item_id = Column(Text, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -170,19 +181,21 @@ class Favorite(Base):
     )
 
 
+# ── Assets ────────────────────────────────────────────────────────────────────
 
 class Map(Base):
     __tablename__ = "maps"
     id = Column(Text, primary_key=True, default=new_uuid)
     filename = Column(Text, nullable=False)
-    filepath = Column(Text, nullable=False, unique=True)
+    filepath = Column(Text, nullable=False, unique=True)  # relative to library/maps/
     description = Column(Text)
     tags = Column(JSON, default=list)
     map_type = Column(Text)
     grid_size = Column(Text)
     file_size = Column(BigInteger)
-    folder = Column(Text)
+    folder = Column(Text)  # relative folder path
     mime_type = Column(Text)
+    # Set for PDF maps (a multi-page map pack); NULL means a single image.
     page_count = Column(Integer)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
@@ -193,7 +206,7 @@ class Token(Base):
     __tablename__ = "tokens"
     id = Column(Text, primary_key=True, default=new_uuid)
     filename = Column(Text, nullable=False)
-    filepath = Column(Text, nullable=False, unique=True)
+    filepath = Column(Text, nullable=False, unique=True)  # relative to library/tokens/
     description = Column(Text)
     tags = Column(JSON, default=list)
     is_explicit = Column(Boolean, default=False)
@@ -204,6 +217,7 @@ class Token(Base):
     __table_args__ = (Index("ix_tokens_folder", "folder"),)
 
 
+# ── Campaigns ─────────────────────────────────────────────────────────────────
 
 class Campaign(Base):
     __tablename__ = "campaigns"
@@ -232,7 +246,7 @@ class CampaignMember(Base):
     id = Column(Integer, primary_key=True)
     campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    role = Column(Text, nullable=False, default="player")
+    role = Column(Text, nullable=False, default="player")  # "gm" | "player"
     character_name = Column(Text)
     character_art_path = Column(Text)
     character_sheet_url = Column(Text)
@@ -255,8 +269,8 @@ class CampaignInvite(Base):
     campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     token = Column(Text, nullable=False, unique=True, index=True)
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    role = Column(Text, nullable=False, default="player")
-    max_uses = Column(Integer, nullable=True)
+    role = Column(Text, nullable=False, default="player")  # "player" | "gm"
+    max_uses = Column(Integer, nullable=True)  # NULL = unlimited
     uses = Column(Integer, nullable=False, default=0)
     expires_at = Column(DateTime(timezone=True), nullable=True)
     is_revoked = Column(Boolean, nullable=False, default=False)
@@ -278,7 +292,8 @@ class SessionPoll(Base):
     created_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     title = Column(Text, nullable=False)
     note = Column(Text)
-    status = Column(Text, nullable=False, default="open")
+    status = Column(Text, nullable=False, default="open")  # "open" | "confirmed" | "closed"
+    # [{"id": "<uuid>", "starts_at": "<iso8601>"}], ordered.
     options = Column(JSON, nullable=False, default=list)
     confirmed_option_id = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
@@ -295,7 +310,7 @@ class SessionPollResponse(Base):
     poll_id = Column(Text, ForeignKey("session_polls.id", ondelete="CASCADE"), nullable=False)
     option_id = Column(Text, nullable=False)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
-    availability = Column(Text, nullable=False, default="yes")
+    availability = Column(Text, nullable=False, default="yes")  # "yes" | "maybe" | "no"
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     poll = relationship("SessionPoll", back_populates="responses")
@@ -343,7 +358,7 @@ class SessionNote(Base):
     author_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     session_number = Column(Integer, nullable=False)
     title = Column(Text, nullable=False)
-    content = Column(Text, default="")
+    content = Column(Text, default="")  # shared notes visible to all
     is_gm_only = Column(Boolean, default=False)
     is_active = Column(Boolean, default=False, nullable=False)
     xp_awarded = Column(Integer, default=0, nullable=False)
@@ -366,7 +381,7 @@ class GMSessionNote(Base):
     __tablename__ = "gm_session_notes"
     id = Column(Integer, primary_key=True)
     session_id = Column(Text, ForeignKey("session_notes.id", ondelete="CASCADE"), nullable=False, unique=True)
-    private_notes = Column(Text, default="")
+    private_notes = Column(Text, default="")  # never shown to players
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     session = relationship("SessionNote", back_populates="gm_notes")
@@ -420,6 +435,8 @@ class WikiRevision(Base):
     page_id = Column(Text, ForeignKey("wiki_pages.id", ondelete="CASCADE"), nullable=False)
     campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     editor_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    # Who gets to review: the page's original author, or the campaign owner if
+    # that author is gone / the page had none.
     reviewer_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     prev_title = Column(Text)
     prev_content = Column(Text)
@@ -427,7 +444,7 @@ class WikiRevision(Base):
     new_title = Column(Text)
     new_content = Column(Text)
     new_is_gm_only = Column(Boolean)
-    status = Column(Text, nullable=False, default="pending")
+    status = Column(Text, nullable=False, default="pending")  # pending | kept | reverted
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     resolved_at = Column(DateTime(timezone=True))
 
@@ -456,13 +473,13 @@ class WikiTemplate(Base):
     __table_args__ = (Index("ix_wiki_templates_campaign", "campaign_id"),)
 
 
+# ── Session Room log: chat, dice rolls, system events (system-agnostic) ──
 
 class FuzionSessionLog(Base):
     """Session Room activity log: chat, dice rolls, system events.
 
-    kind: chat | roll | system.  source: app | discord (bot relay, future).
-    payload carries the full roll breakdown for kind=roll so history keeps
-    every die face (design handoff lesson #2)."""
+    kind: chat | roll | system.  source: app | discord.
+    payload keeps the full roll breakdown (every die face) for kind=roll."""
     __tablename__ = "fuzion_session_logs"
     id = Column(Text, primary_key=True, default=new_uuid)
     campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
@@ -475,12 +492,27 @@ class FuzionSessionLog(Base):
     __table_args__ = (Index("ix_fuzion_logs_campaign", "campaign_id", "created_at"),)
 
 
+class CampaignCharacter(Base):
+    """A system-agnostic character in a campaign. `data` holds the sheet; its
+    shape follows the campaign's own definitions (settings.characteristics …)."""
+    __tablename__ = "campaign_characters"
+    id = Column(Text, primary_key=True, default=new_uuid)
+    campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    name = Column(Text, nullable=False)
+    data = Column(JSON, nullable=False, default=lambda: {})
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    owner = relationship("User")
+
+
 class CampaignResource(Base):
     __tablename__ = "campaign_resources"
     id = Column(Text, primary_key=True, default=new_uuid)
     campaign_id = Column(Text, ForeignKey("campaigns.id", ondelete="CASCADE"), nullable=False)
     name = Column(Text, nullable=False)
-    resource_type = Column(Text, nullable=False)
+    resource_type = Column(Text, nullable=False)  # "link" | "book"
     url = Column(Text)
     book_id = Column(Text, ForeignKey("books.id", ondelete="SET NULL"), nullable=True)
     category_id = Column(Text, ForeignKey("campaign_categories.id", ondelete="SET NULL"), nullable=True)

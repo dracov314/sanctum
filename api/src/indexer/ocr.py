@@ -1,19 +1,9 @@
-"""Optional OCR support for image-only PDFs.
+"""Optional OCR for image-only PDFs (scanned pages with no text layer).
 
-Own implementation.py. Image-only PDFs (scanned pages with no
-embedded text layer) yield no text from PyMuPDF's ``get_text()`` and would
-otherwise be excluded from full-text search. When Tesseract is available, the
-indexer renders each such page to an image and runs it through OCR here so the
-recognised text can be added to the FTS index.
-
-Everything is best-effort and degrades gracefully: if the tesseract binary is
-absent, ``ocr_available()`` returns False and callers fall back to marking the
-book ``image-only``. OCR is CPU-heavy and can hang on pathological input, so
-``ocr_image`` runs Tesseract in a daemon thread with a timeout.
-
-Config is read directly from the environment (``OCR_ENABLED``, ``OCR_LANGUAGES``,
-``OCR_DPI``) rather than Sanctum's pydantic Settings, keeping this whole
-package importable standalone inside the isolated subprocess.
+Best-effort: without tesseract, ``ocr_available()`` is False and the book is
+marked ``image-only``. ``ocr_image`` runs Tesseract in a daemon thread with a
+timeout. Config comes from the environment (``OCR_ENABLED``, ``OCR_LANGUAGES``,
+``OCR_DPI``), not Settings, so the package imports standalone in the subprocess.
 """
 
 import logging
@@ -26,8 +16,11 @@ from PIL import Image
 
 logger = logging.getLogger("sanctum.indexer")
 
-_OCR_TIMEOUT = 120
+# Per-page OCR budget. Scanned pages are slow; anything beyond this is treated
+# as a hang and abandoned so a single bad page can't stall the whole scan.
+_OCR_TIMEOUT = 120  # seconds
 
+# Cached result of the tesseract-binary probe (None = not yet probed).
 _available: bool | None = None
 
 
@@ -42,11 +35,11 @@ def ocr_languages() -> str:
 def _probe_tesseract() -> bool:
     """Return True if pytesseract is importable and the tesseract binary runs."""
     try:
-        import pytesseract
+        import pytesseract  # local import keeps startup light if tesseract is absent
 
         pytesseract.get_tesseract_version()
         return True
-    except Exception as exc:
+    except Exception as exc:  # ImportError, TesseractNotFoundError, etc.
         logger.debug(f"Tesseract not available: {exc}")
         return False
 

@@ -1,16 +1,19 @@
+// Shared chrome: design tokens and small shared widgets.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/client.dart';
-import 'web_upload_stub.dart' if (dart.library.html) 'web_upload_impl.dart';
-export 'web_upload_stub.dart' if (dart.library.html) 'web_upload_impl.dart' show pickAndUpload, openExternal;
+import 'web_upload_stub.dart' if (dart.library.js_interop) 'web_upload_impl.dart';
+export 'web_upload_stub.dart' if (dart.library.js_interop) 'web_upload_impl.dart' show pickAndUpload, openExternal;
 
+// display_name can be "" (blank OIDC claim), which `??` doesn't catch.
 String displayNameOf(Map<String, dynamic> u) {
   final dn = u['display_name'] as String?;
   if (dn != null && dn.isNotEmpty) return dn;
   return (u['username'] as String?) ?? '';
 }
 
+// ── Tokens (design-system/tokens.css) ───────────────────────────────────────
 
 const kBg = Color(0xFF19130E);
 const kNav = Color(0xFF241A12);
@@ -18,6 +21,7 @@ const kCard = Color(0xFF2C2016);
 const kChipBox = Color(0xFF2A1D12);
 const kWell = Color(0xFF1D140C);
 const kInput = Color(0xFF140E09);
+// Deeper input bg for Session Room dice controls (#0F0902), vs the standard #140E09.
 const kInputDeep = Color(0xFF0F0902);
 
 const kBorder = Color(0xFF5A3E22);
@@ -28,40 +32,44 @@ const kAccentHover = Color(0xFFA83D3D);
 const kBrass = Color(0xFFD4AF37);
 const kLink = Color(0xFFD9B074);
 
+// Body text ladder — rgba(230,215,190, alpha)
 const kT100 = Color(0xFFE6D7BE);
 const kT82 = Color(0xD1E6D7BE);
 const kT68 = Color(0xADE6D7BE);
 const kT55 = Color(0x8CE6D7BE);
 const kT45 = Color(0x73E6D7BE);
-const kT40 = Color(0x66E6D7BE);
-const kT50 = Color(0x80E6D7BE);
+const kT40 = Color(0x66E6D7BE); // used as a slightly-dimmer-than-45 hint tone
+const kT50 = Color(0x80E6D7BE); // session-room roll math-line tone (rgba(...,0.5))
 
 const kFail = Color(0xFFC1443B);
 const kWarn = Color(0xFFD9822B);
 const kSuccess = Color(0xFF7FA65C);
 const kInfo = Color(0xFF5E8C86);
 const kGmTag = Color(0xFFD9A441);
-const kDiscord = Color(0xFF5865F2);
+const kDiscord = Color(0xFF5865F2); // Discord brand blurple, used for the relayed-log "DISCORD" tag
 
+// Parchment scroll (character sheet only)
 const kParch1 = Color(0xFFEFE1BE);
 const kParch2 = Color(0xFFE4D2A4);
 const kParch3 = Color(0xFFE7D6AC);
 const kInk = Color(0xFF3A2610);
 const kInkMuted = Color(0xFF6B5230);
+// Link color on the parchment sheet: deep teal, distinct from kInk / kInkMuted.
 const kParchLink = Color(0xFF2F6E63);
 const kRodLight = Color(0xFF6B4A2A);
 const kRodDark = Color(0xFF3E2A18);
+// Ink-wash tones used for boxed stat rows/dividers on the parchment sheet —
+// same #5A3E16 ink at three alphas (subtle fill, border, stronger fill).
 const kParchWash = Color(0x145A3E16);
 const kParchWashStrong = Color(0x265A3E16);
 const kParchLine = Color(0x4D5A3E16);
 
+// Georgia/serif are local or generic, so web never fetches fonts from Google's
+// CDN for them.
 const _serifFallback = ['Georgia', 'serif'];
 
-/// Toggleable "fantasy scroll" look for the Fuzion character sheet — off by
-/// default (screen-reader/dyslexia-friendly standard font), persisted to
-/// localStorage so the choice survives a reload. IMFellEnglish is bundled
-/// locally in pubspec.yaml, not a Google Fonts reference, for the same
-/// self-hosted-independence reason as Roboto/the old Spectral fallback above.
+/// Toggleable "fantasy scroll" font for the character sheet. Off by default for
+/// readability; saved to localStorage. IMFellEnglish is bundled, not fetched.
 const _fancyFontFamily = 'IMFellEnglish';
 const _fancyFontFallback = ['Georgia', 'serif'];
 
@@ -88,11 +96,8 @@ TextStyle serif(double size, {FontWeight weight = FontWeight.w700, Color? color,
       fontFamilyFallback: fancyFontEnabled.value ? _fancyFontFallback : _serifFallback,
       fontSize: size, fontWeight: weight, color: color, letterSpacing: ls);
 
-/// Small pill toggle for [fancyFontEnabled] — drop into any parchment-sheet
-/// header. Rebuilds itself only (via ValueListenableBuilder), not the whole
-/// sheet, but callers still need their own listener higher up if other text
-/// on the page needs to react to the same flag (see DefaultTextStyle usage
-/// in fuzion_session_room.dart / fuzion_characters.dart).
+/// Pill toggle for [fancyFontEnabled]. Rebuilds itself only; other text that
+/// reacts to the flag needs its own listener.
 Widget fancyFontToggle() => ValueListenableBuilder<bool>(
       valueListenable: fancyFontEnabled,
       builder: (context, fancy, _) => InkWell(
@@ -113,6 +118,10 @@ Widget fancyFontToggle() => ValueListenableBuilder<bool>(
       ),
     );
 
+// ── GM/Player role resolution ───────────────────────────────────────────────
+// GM status comes from campaign membership (`role`: owner|gm|player), never a
+// client toggle a player could flip. The preview chip is admin-only and changes
+// only how the UI renders for that admin; the backend enforces writes.
 
 bool isGmRole(String? role) => role == 'owner' || role == 'gm';
 
@@ -126,10 +135,13 @@ bool resolveIsGm(WidgetRef ref, {required bool realIsGm, required bool isAdmin})
   return realIsGm;
 }
 
+// ── Chrome scaffold ──────────────────────────────────────────────────────────
 
 class PageChrome extends StatelessWidget {
   final Widget child;
   final double contentMaxWidth;
+  // 1620 fills a 1920 window (minus sidebar and padding) and still caps line
+  // length on ultra-wide screens. Screens can pass a smaller value.
   const PageChrome({super.key, required this.child, this.contentMaxWidth = 1620});
 
   @override
@@ -137,6 +149,7 @@ class PageChrome extends StatelessWidget {
         color: kBg,
         width: double.infinity,
         padding: const EdgeInsets.all(24),
+        // topLeft: content hugs the sidebar instead of floating with gutters on both sides.
         child: Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
@@ -230,6 +243,7 @@ class SanctumPageHeader extends StatelessWidget {
       );
 }
 
+// ── Shared small widgets (design-system component catalog) ─────────────────
 
 /// choice chip (components/chips.html ".choice"): 4px 10px, radius 14, 11px.
 class ChoiceChipX extends StatelessWidget {
@@ -326,7 +340,7 @@ class RoleChip extends StatelessWidget {
 /// dieChipStyle(kind): inline die-result chip — base/add/sub/max.
 class DieChip extends StatelessWidget {
   final int value;
-  final String kind;
+  final String kind; // base|add|sub|max
   const DieChip(this.value, {super.key, this.kind = 'base'});
   @override
   Widget build(BuildContext context) {
@@ -337,6 +351,7 @@ class DieChip extends StatelessWidget {
       _ => (kChipBox, kBorder, kT82),
     };
     final prefix = kind == 'add' ? '+' : (kind == 'sub' ? '−' : '');
+    // widthFactor:1 keeps the chip shrink-wrapped; centering alone stretches it to the Wrap's width.
     return Container(
       constraints: const BoxConstraints(minWidth: 24),
       height: 24,
@@ -370,10 +385,7 @@ class FieldLabel extends StatelessWidget {
       style: const TextStyle(fontSize: 10, color: kT55, letterSpacing: 0.3));
 }
 
-/// Filled pill (components/buttons-inputs.html ".btn.filled"): bg accent,
-/// radius 18, 8/16 padding, 13px 600.
-/// compact=true matches the spec's small-pill variant (radius 14, 12/5, 11px)
-/// used for the Advancement "Spend" / wizard "+Add" buttons.
+/// Filled pill: accent bg, radius 18, 8/16 padding, 13px 600. compact = radius 14, 12/5, 11px.
 class PillButton extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
@@ -440,13 +452,9 @@ class TagButton extends StatelessWidget {
       );
 }
 
-/// Star toggle backed by `/favorites` (book/map/token, see api/src/routers/
-/// favorites.py). Optimistic: flips immediately on tap and reverts if the
-/// request fails, rather than waiting on a round trip. [onChanged] fires
-/// after a successful mutation so a caller with a "favorites only" filter
-/// can invalidate its list provider — the fetched list's own `is_favorited`
-/// snapshot goes stale the moment this button's local state diverges from
-/// it, otherwise the filter silently hides items just starred/unstarred.
+/// Star toggle backed by `/favorites`. Optimistic: flips on tap, reverts on
+/// failure. [onChanged] fires after a successful save so a "favorites only"
+/// filter can refresh its list.
 class FavoriteButton extends StatefulWidget {
   final String itemType;
   final String itemId;
@@ -499,14 +507,10 @@ class _FavoriteButtonState extends State<FavoriteButton> {
       );
 }
 
-/// Read/write tag pills for a book/map/token, backed by `PATCH
-/// .../tags` (see api/src/routers/library.py's update_book_tags and
-/// assets.py's update_map_tags/update_token_tags). Optimistic like
-/// FavoriteButton: edits the local list immediately, reverts on failure.
-/// [onChanged] fires after a successful save so a caller with a tag filter
-/// can invalidate its list provider.
+/// Read/write tag pills for a book/map/token (`PATCH .../tags`). Optimistic like
+/// FavoriteButton. [onChanged] fires after a successful save so a tag filter can refresh.
 class TagEditor extends StatefulWidget {
-  final String itemType;
+  final String itemType; // 'book' | 'map' | 'token'
   final String itemId;
   final List<String> initialTags;
   final VoidCallback? onChanged;
@@ -644,9 +648,7 @@ class RefInput extends StatelessWidget {
   }
 }
 
-/// Dashed rounded-rect border painter — Flutter has no built-in dashed
-/// BoxBorder, and the spec calls for `border: 1px dashed` in a couple of
-/// placeholder-tile contexts.
+/// Dashed rounded-rect border (Flutter has no dashed BoxBorder).
 class DashedRRectBorder extends StatelessWidget {
   final Widget child;
   final double radius;
@@ -681,12 +683,10 @@ class _DashedRRectPainter extends CustomPainter {
       oldDelegate.radius != radius || oldDelegate.color != color;
 }
 
-/// Placeholder image slot ("Portrait"/"Cover" etc): dashed-ish bordered box,
-/// icon + label + "or browse files" sub-line. No real upload backend —
-/// portrait/cover/map upload is explicitly out of scope per the handoff.
+/// Placeholder image slot: dashed box, icon, label and an "or browse files" line.
 class ImageSlot extends StatelessWidget {
   final double width, height;
-  final String shape;
+  final String shape; // rect|rounded|circle|pill
   final double radius;
   final String placeholder;
   const ImageSlot({super.key, required this.width, required this.height,

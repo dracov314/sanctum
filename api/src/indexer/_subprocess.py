@@ -1,9 +1,7 @@
 """Isolated PDF text extraction and per-page OCR, run in spawned child processes.
 
-Own implementation.py. A native crash inside
-MuPDF/Tesseract (segfault, OOM-kill) or a pathological hang can only take down
-a throwaway child process here, never the API server itself — the caller
-checkpoints progress and moves on.
+A native crash inside MuPDF/Tesseract (segfault, OOM-kill) or a hang only takes
+down a throwaway child, never the API; the caller checkpoints and moves on.
 """
 import logging
 import os
@@ -12,7 +10,7 @@ import tempfile
 import threading
 from typing import Any, Callable, Optional
 
-import fitz
+import fitz  # PyMuPDF
 
 from .constants import _EXTRACT_TIMEOUT, _FITZ_TIMEOUT, _MP_CONTEXT, _OCR_PAGE_TIMEOUT
 from . import ocr
@@ -122,6 +120,8 @@ def extract_text_isolated(
             proc.join()
             raise PdfExtractionCrashError(f"extraction timed out after {_EXTRACT_TIMEOUT}s")
 
+        # Child exited. A clean run left a result file; a crash (negative
+        # exitcode = killed by signal, or nonzero without a result) did not.
         if os.path.getsize(result_path) == 0:
             code = proc.exitcode
             reason = (

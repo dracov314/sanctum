@@ -5,6 +5,9 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+# Matches: [N]d<sides>[kh/kl<keep>][!<vals>][~<vals>][fz][+/-<mod>...]
+# Examples: d20, 2d6, 4d6kh3, 2d20adv, 3d6!, 1d10fz, 1d10!10~1, 1d8+3
+# fz = Fuzion shorthand: explode on max face, implode on 1
 _DICE_RE = re.compile(
     r"^(?P<count>\d+)?d(?P<sides>\d+)"
     r"(?:(?P<keep_dir>kh|kl)(?P<keep_n>\d+))?"
@@ -23,6 +26,7 @@ _ADV_RE = re.compile(
 @dataclass
 class RollResult:
     notation: str
+    # Each inner list is one die's chain: [initial, explode1, explode2, ...]
     chains: list[list[int]]
     kept_indices: list[int]
     modifier: int
@@ -42,7 +46,7 @@ def _roll_chain(
     sides: int,
     explode_on: set[int],
     implode_on: set[int] = frozenset(),
-    max_extra: int | None = None,
+    max_extra: int | None = None,  # None = unlimited; 1 = Fuzion rule (one reroll only)
 ) -> list[int]:
     chain = []
     roll = random.randint(1, sides)
@@ -104,16 +108,19 @@ def parse_and_roll(notation: str) -> RollResult:
     mods_str = m.group("mods") or ""
     modifier = sum(int(x) for x in re.findall(r"[+-]\d+", mods_str))
 
+    # Build explode set — ! alone means max face, !vals means those specific values
     explode_on: set[int] = set()
     raw = m.group("explode_on")
     if raw is not None:
         explode_on = {int(v) for v in raw.split(",") if v.strip()} if raw.strip() else {sides}
 
+    # Build implode set — ~ alone means 1, ~vals means those specific values
     implode_on: set[int] = set()
     raw_imp = m.group("implode_on")
     if raw_imp is not None:
         implode_on = {int(v) for v in raw_imp.split(",") if v.strip()} if raw_imp.strip() else {1}
 
+    # fz shorthand: explode on max, implode on 1 (only fills what isn't already set)
     if m.group("fz"):
         if not explode_on:
             explode_on = {sides}
@@ -125,6 +132,7 @@ def parse_and_roll(notation: str) -> RollResult:
     if sides < 2 or sides > 10000:
         raise ValueError("Sides must be between 2 and 10000")
 
+    # fz uses Fuzion rules: one extra roll max; bare ! / ~ chain freely for other systems
     max_extra = 1 if m.group("fz") else None
     chains = [_roll_chain(sides, explode_on, implode_on, max_extra=max_extra) for _ in range(count)]
     die_totals = [sum(c) for c in chains]
@@ -223,6 +231,7 @@ class DiceCog(commands.Cog, name="Dice"):
         target: int | None = None,
         secret: bool = False,
     ):
+        # Allow target:N inline in the dice string (e.g. 1d10!+6+3target:15)
         inline = re.search(r'target:(\d+)', dice, re.IGNORECASE)
         if inline:
             if target is None:

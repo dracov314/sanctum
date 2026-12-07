@@ -1,10 +1,14 @@
+// Game-system module seam. The public build ships no modules
+// (game_systems_public.dart); the private build ships Fuzion (game_systems.dart).
+// router.dart and shell_screen.dart only see this interface. Always present;
+// the publish script swaps only game_systems.dart.
 
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 class GameSystemNavItem {
   final String label;
-  final String path;
+  final String path; // go_router location this item navigates to
 
   /// Custom active-state test against the current location. Defaults to a
   /// `location == path || location.startsWith('$path/')` prefix match.

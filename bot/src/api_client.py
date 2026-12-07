@@ -102,3 +102,18 @@ async def get_recent_rolls(campaign_id: str, since_id: str | None = None) -> lis
         )
         result = await _check(r)
         return result if isinstance(result, list) else []
+
+
+async def get_recording_requests() -> list[dict]:
+    async with httpx.AsyncClient() as c:
+        r = await c.get(f"{SANCTUM_API_URL}/bot/recording-requests", headers=_HEADERS, timeout=10)
+        return await _check(r)
+
+
+async def post_recording_status(campaign_id: str, recording: bool, started_at: str | None = None,
+                                channel: str | None = None, error: str | None = None) -> None:
+    async with httpx.AsyncClient() as c:
+        r = await c.post(f"{SANCTUM_API_URL}/bot/recording-status", headers=_HEADERS, timeout=10,
+                         json={"campaign_id": campaign_id, "recording": recording, "started_at": started_at,
+                               "channel": channel, "error": error})
+        await _check(r)

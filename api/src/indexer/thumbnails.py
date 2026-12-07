@@ -1,16 +1,11 @@
-"""Cover thumbnail generation for library books.
-
-Own implementation.py — Sanctum's library is PDFs
-only (no comic-archive support), so this only covers the PDF-first-page and
-generic-image cases.
-"""
+"""Cover thumbnails for library books (PDF first page or a plain image)."""
 import logging
 import os
 import threading
 from pathlib import Path
 from typing import Callable, Optional
 
-import fitz
+import fitz  # PyMuPDF
 from PIL import Image
 
 from .constants import _THUMBNAIL_TIMEOUT

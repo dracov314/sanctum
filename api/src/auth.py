@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import html as html_lib
 import json
 import secrets
 from typing import Any
@@ -6,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode, urlsplit, urlunsplit
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Cookie, Response, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, func
@@ -19,6 +21,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 SESSION_TTL_DAYS = 30
 
+# OIDC discovery document, fetched once from
+# {oidc_issuer}/.well-known/openid-configuration and cached for the process.
 _oidc_meta: dict | None = None
 
 
@@ -77,6 +81,7 @@ async def get_current_user(
     if user.is_disabled:
         raise HTTPException(status_code=403, detail="This account has been disabled")
 
+    # Throttled: only written when stale, so not a DB write on every request.
     now = datetime.now(timezone.utc)
     if session.last_seen is None or (now - session.last_seen) > timedelta(minutes=5):
         session.last_seen = now
@@ -88,6 +93,14 @@ async def get_current_user(
 async def require_admin(user: User = Depends(get_current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(status_code=403, detail="Admin only")
+    return user
+
+
+async def require_dev(user: User = Depends(get_current_user)) -> User:
+    """The service account with AUTOMATION_ACCOUNT_ROLE=dev. Anyone else gets a
+    404, so the namespace isn't visible."""
+    if not (settings.automation_account_is_dev and user.authentik_uid == _AUTOMATION_AUTHENTIK_UID):
+        raise HTTPException(status_code=404, detail="Not Found")
     return user
 
 
@@ -115,6 +128,7 @@ async def _mint_session(
     return session_id
 
 
+# ── Auth mode discovery (frontend renders login UI from this) ────────────────
 
 @router.get("/config")
 async def auth_config():
@@ -127,11 +141,13 @@ async def auth_config():
     }
 
 
+# ── Local username / password auth ──────────────────────────────────────────
 
 class RegisterIn(BaseModel):
     username: str = Field(min_length=2, max_length=32)
     email: str | None = None
     password: str = Field(min_length=8, max_length=256)
+    # A valid invite token allows registering even when open registration is off.
     invite_token: str | None = None
 
 
@@ -145,6 +161,7 @@ async def register(body: RegisterIn, response: Response, db: AsyncSession = Depe
     if not settings.local_enabled:
         raise HTTPException(status_code=404)
     if not settings.allow_registration:
+        # An invite link is its own authorization to create an account.
         from .routers.invites import evaluate_invite
         _, _, reason = (
             await evaluate_invite(db, body.invite_token) if body.invite_token else (None, None, "no_invite")
@@ -164,6 +181,7 @@ async def register(body: RegisterIn, response: Response, db: AsyncSession = Depe
     if clash:
         raise HTTPException(status_code=409, detail="That username is taken")
 
+    # First account on a fresh instance bootstraps as admin.
     has_users = (await db.execute(select(User.id).limit(1))).first() is not None
 
     user = User(
@@ -193,6 +211,8 @@ async def change_password(
 ):
     if not settings.local_enabled:
         raise HTTPException(status_code=404)
+    # Users with an existing local password must prove it; an OIDC account
+    # setting a password for the first time (password_hash is NULL) doesn't.
     if user.password_hash and not verify_password(user.password_hash, body.current_password):
         raise HTTPException(status_code=403, detail="Current password is wrong")
     user.password_hash = hash_password(body.new_password)
@@ -210,6 +230,7 @@ async def login_local(body: LoginIn, response: Response, db: AsyncSession = Depe
             User.password_hash.is_not(None),
         )
     )).scalar_one_or_none()
+    # Same generic error whether the user is missing or the password is wrong.
     if not user or not verify_password(user.password_hash, body.password):
         raise HTTPException(status_code=401, detail="Wrong username or password")
     if user.is_disabled:
@@ -217,6 +238,76 @@ async def login_local(body: LoginIn, response: Response, db: AsyncSession = Depe
     await _mint_session(db, user.id, response)
     return {"ok": True}
 
+
+# ── OpenID Connect (any provider) ───────────────────────────────────────────
+
+# ── Native app sign-in ──────────────────────────────────────────────────────
+# The app opens /auth/app-login in the system browser; /callback stores a one-time
+# code and redirects to the app's URL scheme. The app trades code + PKCE verifier
+# for the session at /auth/app-exchange, so a code read from browser history is
+# useless alone. Codes live in memory, work once, and expire after two minutes.
+
+APP_CHALLENGE_COOKIE = "app_login_challenge"
+APP_REDIRECT_COOKIE = "app_login_redirect"
+APP_CODE_TTL = timedelta(minutes=2)
+_app_codes: dict[str, tuple[str, str, datetime]] = {}  # code -> (session_id, challenge, expires)
+
+
+def _prune_app_codes() -> None:
+    now = datetime.now(timezone.utc)
+    for c in [c for c, (_, _, exp) in _app_codes.items() if exp < now]:
+        _app_codes.pop(c, None)
+
+
+@router.get("/app-login")
+async def app_login(challenge: str, redirect: str):
+    if not settings.oidc_enabled or redirect not in settings.app_redirect_uri_set:
+        raise HTTPException(status_code=400, detail="This app can't sign in here")
+    if not (40 <= len(challenge) <= 64):
+        raise HTTPException(status_code=400, detail="Bad challenge")
+    response = await login()
+    for name, value in ((APP_CHALLENGE_COOKIE, challenge), (APP_REDIRECT_COOKIE, redirect)):
+        response.set_cookie(name, value, httponly=True, samesite="lax", max_age=600)
+    return response
+
+
+class AppExchangeIn(BaseModel):
+    code: str
+    verifier: str
+
+
+@router.post("/app-exchange")
+async def app_exchange(data: AppExchangeIn):
+    _prune_app_codes()
+    row = _app_codes.pop(data.code, None)  # one use, pass or fail
+    if row is None:
+        raise HTTPException(status_code=400, detail="Sign-in link expired, try again")
+    session_id, challenge, _ = row
+    digest = base64.urlsafe_b64encode(hashlib.sha256(data.verifier.encode()).digest()).rstrip(b"=").decode()
+    if not secrets.compare_digest(digest, challenge):
+        raise HTTPException(status_code=400, detail="Sign-in link expired, try again")
+    return {"session_id": session_id}
+
+
+def _app_handback(session_id: str, challenge: str, redirect: str) -> HTMLResponse:
+    _prune_app_codes()
+    code = secrets.token_urlsafe(32)
+    _app_codes[code] = (session_id, challenge, datetime.now(timezone.utc) + APP_CODE_TTL)
+    target = f"{redirect}?code={code}"
+    # A page rather than a bare 302: browsers can drop an automatic jump to an
+    # app scheme, so there's always a link to click as well.
+    page = HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Signed in</title>
+<style>body{{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#19130E;
+color:#E6D7BE;font-family:Georgia,serif;text-align:center}}a{{display:inline-block;margin-top:18px;padding:12px 24px;
+border-radius:8px;background:#8C2F2F;color:#fff;text-decoration:none;font-family:system-ui,sans-serif}}
+p{{color:#B8A98F;font-size:14px;font-family:system-ui,sans-serif}}</style>
+</head><body><div><h2>Signed in</h2><p>Returning to the app. You can close this tab.</p>
+<a href="{html_lib.escape(target)}">Open the app</a></div>
+<script>location.replace({json.dumps(target)})</script></body></html>""")
+    page.delete_cookie(APP_CHALLENGE_COOKIE)
+    page.delete_cookie(APP_REDIRECT_COOKIE)
+    return page
 
 
 @router.get("/login")
@@ -234,11 +325,15 @@ async def login():
         "scope": settings.oidc_scopes,
     }
     sep = "&" if "?" in authorize else "?"
-    return RedirectResponse(f"{authorize}{sep}{urlencode(params)}")
+    response = RedirectResponse(f"{authorize}{sep}{urlencode(params)}")
+    # Clear any half-finished app sign-in so this browser's session can't be handed to an app.
+    response.delete_cookie(APP_CHALLENGE_COOKIE)
+    response.delete_cookie(APP_REDIRECT_COOKIE)
+    return response
 
 
 @router.get("/callback")
-async def callback(code: str, db: AsyncSession = Depends(get_db)):
+async def callback(code: str, request: Request, db: AsyncSession = Depends(get_db)):
     if not settings.oidc_enabled:
         raise HTTPException(status_code=404, detail="OIDC login is disabled")
     meta = await _oidc_metadata()
@@ -265,10 +360,16 @@ async def callback(code: str, db: AsyncSession = Depends(get_db)):
         userinfo_resp.raise_for_status()
         userinfo = userinfo_resp.json()
 
+    # Some providers (Authentik) put `groups` only in the id_token. It came straight
+    # from the token endpoint over TLS, so its claims are trusted without a signature check.
     info = {**_decode_jwt_claims(id_token), **userinfo}
 
+    # `sub` is the stable per-issuer subject id; stored in authentik_uid (a
+    # legacy column name — it just holds "the external identity for this row").
     uid = info["sub"]
     username = info.get("preferred_username") or info.get("email") or uid
+    # `.get("name", username)` only falls back on an absent claim, not an
+    # empty-string one — some providers send name="" — so `or` is deliberate.
     display_name = info.get("name") or username
     email = info.get("email", "")
     groups = {str(g) for g in (info.get("groups") or [])}
@@ -281,6 +382,8 @@ async def callback(code: str, db: AsyncSession = Depends(get_db)):
     user = result.scalar_one_or_none()
 
     if not user:
+        # With no group/email admin mapping configured, the first account on a
+        # fresh instance bootstraps as admin (mirrors local registration).
         if not is_admin and not maps_admin:
             if (await db.execute(select(User.id).limit(1))).first() is None:
                 is_admin = True
@@ -299,8 +402,17 @@ async def callback(code: str, db: AsyncSession = Depends(get_db)):
         user.username = username
         user.display_name = display_name or user.display_name
         user.email = email
+        # Only sync admin status from the IdP when an admin mapping is
+        # configured; otherwise leave whatever an admin set in Sanctum.
         if maps_admin:
             user.is_admin = is_admin
+
+    app_challenge = request.cookies.get(APP_CHALLENGE_COOKIE)
+    app_redirect = request.cookies.get(APP_REDIRECT_COOKIE)
+    if app_challenge and app_redirect in settings.app_redirect_uri_set:
+        # Native app sign-in: the session goes to the app, not this browser.
+        session_id = await _mint_session(db, user.id, Response(), id_token=id_token)
+        return _app_handback(session_id, app_challenge, app_redirect)
 
     redirect = RedirectResponse(url="/", status_code=302)
     await _mint_session(db, user.id, redirect, id_token=id_token)
@@ -315,6 +427,8 @@ async def me(user: User = Depends(get_current_user)):
         "display_name": user.display_name,
         "email": user.email,
         "is_admin": user.is_admin,
+        # A local (password) account vs an OIDC one — the frontend shows the
+        # change-password form only when this is true and local auth is on.
         "has_password": bool(user.password_hash),
         "local_auth": settings.local_enabled,
         "library_downloads_open": settings.library_download_policy == "all",
@@ -352,8 +466,9 @@ async def update_me(
     }
 
 
+# ── Per-user preferences (generic JSON KV, server-synced UI state) ──────────
 
-_PREF_KEYS = {"library.presets"}
+_PREF_KEYS = {"library.presets"}  # allow-list so this can't be a scratch dump
 
 
 @router.get("/me/preferences")
@@ -393,11 +508,12 @@ async def put_preference(
     return {"ok": True, "key": key, "value": body.value}
 
 
+# ── Admin: account management ───────────────────────────────────────────────
 
 def _auth_kind(uid: str) -> str:
     if uid.startswith(LOCAL_UID_PREFIX):
         return "local"
-    if uid.startswith("agent:"):
+    if uid.startswith("agent:"):  # stored id of the service/automation account
         return "automation"
     return "sso"
 
@@ -416,6 +532,8 @@ async def list_users(
     _: User = Depends(require_admin),
 ):
     users = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
+    # Campaigns owned, per user — surfaced so an admin knows what a delete takes
+    # with it (Campaign.owner_id cascades).
     from .models import Campaign, CampaignMember
     owned = dict((await db.execute(
         select(Campaign.owner_id, func.count()).group_by(Campaign.owner_id)
@@ -459,6 +577,7 @@ async def admin_update_user(
     if target.id == me.id:
         raise HTTPException(status_code=400, detail="You can't change your own admin or disabled status")
 
+    # Guard the last active admin — don't let the instance lock itself out.
     if (body.is_admin is False or body.is_disabled is True) and target.is_admin and not target.is_disabled:
         if await _admin_count(db) <= 1:
             raise HTTPException(status_code=400, detail="This is the last active admin")
@@ -468,6 +587,7 @@ async def admin_update_user(
     if body.is_disabled is not None:
         target.is_disabled = body.is_disabled
         if body.is_disabled:
+            # Kill their live sessions so the change takes effect immediately.
             await db.execute(delete(Session).where(Session.user_id == target.id))
     await db.commit()
     return {"ok": True, "id": target.id, "is_admin": target.is_admin, "is_disabled": target.is_disabled}
@@ -486,6 +606,8 @@ async def admin_delete_user(
         raise HTTPException(status_code=400, detail="You can't delete your own account here")
     if target.is_admin and not target.is_disabled and await _admin_count(db) <= 1:
         raise HTTPException(status_code=400, detail="This is the last active admin")
+    # Campaign.owner_id / memberships / sessions / bookmarks / favorites all
+    # cascade on the FK — deleting the row is enough.
     await db.delete(target)
     await db.commit()
 
@@ -503,6 +625,8 @@ async def search_users(
     rows = (await db.execute(
         select(User).where(
             (User.username.ilike(pattern) | User.display_name.ilike(pattern))
+            # The service/automation account isn't a real player — keep it
+            # out of the "add a player to this game" picker.
             & ~User.authentik_uid.ilike("agent:%")
         ).limit(10)
     )).scalars().all()
@@ -525,6 +649,9 @@ async def logout(
             await db.commit()
     response.delete_cookie("session_id")
 
+    # Fetched via XHR, so a redirect here would be swallowed: the frontend navigates
+    # to idp_logout_url itself. Ending the IdP session matters because prompt=login
+    # only forces re-auth once per Authentik session. Local sessions get null.
     idp_logout_url = None
     if id_token and settings.oidc_enabled:
         try:
@@ -541,9 +668,13 @@ async def logout(
     return {"ok": True, "idp_logout_url": idp_logout_url}
 
 
+# ── Service / automation account login (bypasses OIDC) ─────────────────────
+# Off unless configured. Needs the secret in the URL and an anchor account with a
+# live session in the last 3 hours; every failure returns the same 404. Access
+# level comes from AUTOMATION_ACCOUNT_ROLE.
 
 _AUTOMATION_USERNAME = "automation"
-_AUTOMATION_AUTHENTIK_UID = "agent:automation"
+_AUTOMATION_AUTHENTIK_UID = "agent:automation"  # stable id — do not change
 _AUTOMATION_SESSION_TTL_HOURS = 6
 _AUTOMATION_ACTIVITY_WINDOW_HOURS = 3
 
@@ -592,6 +723,7 @@ async def automation_login(secret: str, db: AsyncSession = Depends(get_db)):
         db.add(svc_user)
         await db.flush()
     else:
+        # env is the source of truth for the service account
         svc_user.is_admin = want_admin
         svc_user.username = _AUTOMATION_USERNAME
         if not svc_user.display_name:
@@ -607,6 +739,7 @@ async def automation_login(secret: str, db: AsyncSession = Depends(get_db)):
     db.add(session)
     await db.commit()
 
+    # Redirect like a real login; the session id is still in Set-Cookie for scripted use.
     redirect = RedirectResponse(url="/", status_code=302)
     redirect.set_cookie(
         "session_id",
@@ -618,6 +751,9 @@ async def automation_login(secret: str, db: AsyncSession = Depends(get_db)):
     return redirect
 
 
+# ── Authentik webhook: force re-auth on username/password change ───────────
+# Sessions last 30 days without revalidation, so a rename or password change at the
+# IdP updates the user here and deletes their sessions. Gated by a secret in the URL.
 
 @router.post("/authentik-webhook/{secret}")
 async def authentik_webhook(
@@ -631,6 +767,8 @@ async def authentik_webhook(
         raise HTTPException(status_code=404)
 
     body = await request.json()
+    # Authentik's default webhook body is the Notification, not the Event;
+    # event_user_username is the user's current name. The rule already filters to user_write.
     username = body.get("event_user_username") or body.get("user_username")
 
     if not username:
@@ -643,6 +781,7 @@ async def authentik_webhook(
             headers={"Authorization": f"Bearer {settings.authentik_admin_token}"},
         )
         if resp.status_code != 200:
+            # Don't 500: Authentik retries failed deliveries.
             return {"ok": False, "reason": f"authentik lookup {resp.status_code}"}
         results = resp.json().get("results", [])
         info = results[0] if results else {}
@@ -654,6 +793,7 @@ async def authentik_webhook(
     result = await db.execute(select(User).where(User.authentik_uid == uid))
     user = result.scalar_one_or_none()
     if not user:
+        # Not a Sanctum account (or hasn't logged in here yet) — nothing to do.
         return {"ok": True, "matched": False}
 
     user.username = info.get("username", user.username)

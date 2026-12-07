@@ -44,16 +44,11 @@ class _WordHighlightPainter extends CustomPainter {
       oldDelegate.startIdx != startIdx || oldDelegate.endIdx != endIdx || oldDelegate.words != words;
 }
 
-/// Invisible-until-dragged text-selection layer for the PDF reader. Sits in
-/// a [Stack] over the page image at the same size (see [book_reader_screen]'s
-/// `_ReaderPage`, which wraps both in one `AspectRatio` so this overlay's
-/// local coordinate space maps to PDF points with a single linear scale —
-/// no `BoxFit` letterboxing math needed here).
+/// Invisible-until-dragged text-selection layer over the page image, same size
+/// (one AspectRatio), so local coordinates map to PDF points with one scale.
 ///
-/// Selection is a contiguous run in [words]' own order between the drag's
-/// start and end word — not geometric rectangle intersection. Simple and
-/// correct for normal reading order; known limitation for strict
-/// multi-column layouts (accepted, not solved here).
+/// Selection is a contiguous run in [words]' order between the drag's start and
+/// end word. Multi-column layouts can interleave.
 class PdfTextSelectionOverlay extends StatefulWidget {
   final List<Map<String, dynamic>> words;
   final double pageWidth;

@@ -21,7 +21,7 @@ class SanctumApp extends ConsumerWidget {
   }
 
   ThemeData _buildTheme() {
-    const seed = Color(0xFF8C2F2F);
+    const seed = Color(0xFF8C2F2F); // oxblood red — "dim tavern" palette
     final base = ThemeData(
       useMaterial3: true,
       colorScheme: ColorScheme.fromSeed(
@@ -37,6 +37,7 @@ class SanctumApp extends ConsumerWidget {
         elevation: 0,
       ),
     );
+    // Headings in serif ('Spectral', Georgia fallback).
     const serif = ['Spectral', 'Georgia', 'serif'];
     final t = base.textTheme;
     return base.copyWith(

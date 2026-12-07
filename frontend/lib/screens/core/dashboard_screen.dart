@@ -1,3 +1,6 @@
+// Plain landing screen for the core app. A game-system module can replace it
+// with a richer aggregate via GameSystemModule.dashboardHome (see
+// router.dart); the private Fuzion build does exactly that.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -13,6 +13,8 @@ from sqlalchemy.orm.attributes import flag_modified
 from ..database import get_db
 from ..models import Campaign, CampaignMember, SessionNote, User, FuzionSessionLog
 from ..config import settings
+from .. import recording_state
+# Fuzion imports stay inside the one Fuzion endpoint so the public build loads this router.
 
 router = APIRouter(prefix="/bot", tags=["bot"])
 
@@ -22,11 +24,12 @@ def require_bot(x_bot_key: str = Header(default="")):
         raise HTTPException(status_code=401, detail="Invalid bot API key")
 
 
+# ── Schemas ───────────────────────────────────────────────────────────────────
 
 class SessionStart(BaseModel):
     guild_id: str
     campaign_name: str
-    session_number: Optional[int] = None
+    session_number: Optional[int] = None  # auto-increment if omitted
 
 
 class SessionEnd(BaseModel):
@@ -46,6 +49,7 @@ class RollChannelSet(BaseModel):
     channel_id: str
 
 
+# ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.get("/campaigns", dependencies=[Depends(require_bot)])
 async def find_campaign(
@@ -59,6 +63,8 @@ async def find_campaign(
             Campaign.status == "active" if hasattr(Campaign, "status") else True,
         )
     )
+    # Filter in Python for case-insensitive match across all campaigns in guild
+    # (guild_id is stored on sessions, not campaigns — use members as proxy)
     campaigns = result.scalars().all()
     match = next((c for c in campaigns if c.name.lower() == name.lower()), None)
     if not match:
@@ -74,6 +80,7 @@ async def find_campaign(
 @router.post("/sessions/start", dependencies=[Depends(require_bot)])
 async def start_session(body: SessionStart, db: AsyncSession = Depends(get_db)):
     """Create a session-start note for a campaign."""
+    # Find campaign by name
     result = await db.execute(
         select(Campaign).where(
             func.lower(Campaign.name) == body.campaign_name.lower()
@@ -83,6 +90,7 @@ async def start_session(body: SessionStart, db: AsyncSession = Depends(get_db)):
     if not campaign:
         raise HTTPException(404, f"No campaign named '{body.campaign_name}'")
 
+    # Determine next session number
     if body.session_number:
         session_num = body.session_number
     else:
@@ -143,12 +151,16 @@ async def add_note(
     if not parent:
         raise HTTPException(404, "Session not found")
 
+    # Append to the parent session note's content
     separator = "\n\n---\n\n" if parent.content else ""
     parent.content = parent.content + separator + body.content
     await db.commit()
     return {"ok": True}
 
 
+# ── Roll channel relay ───────────────────────────────────────────────────────
+# Rolls from the app are relayed to a Discord channel set with /set_roll_channel;
+# the guild/channel pair lives in campaign.settings.
 
 @router.post("/campaigns/roll-channel", dependencies=[Depends(require_bot)])
 async def set_roll_channel(body: RollChannelSet, db: AsyncSession = Depends(get_db)):
@@ -251,3 +263,33 @@ async def get_recent_rolls(
         "id": r.id, "author_name": r.author_name, "source": r.source,
         "payload": r.payload, "created_at": r.created_at.isoformat() if r.created_at else None,
     } for r in rows]
+
+
+# ── Voice recording (Session Room buttons) ───────────────────────────────────
+
+@router.get("/recording-requests", dependencies=[Depends(require_bot)])
+async def recording_requests(db: AsyncSession = Depends(get_db)):
+    """Pending start/stop presses, with where to record. Taking them clears them."""
+    out = []
+    for cid, req in list(recording_state.pending.items()):
+        c = await db.get(Campaign, cid)
+        s = (c.settings or {}) if c else {}
+        out.append({"campaign_id": cid, "action": req["action"], "by": req.get("by"),
+                    "guild_id": s.get("discord_guild_id"), "voice_channel_id": s.get("voice_channel_id"),
+                    "text_channel_id": s.get("notes_channel_id") or s.get("roll_channel_id")})
+        recording_state.pending.pop(cid, None)
+    return out
+
+
+class RecordingStatus(BaseModel):
+    campaign_id: str
+    recording: bool
+    started_at: Optional[str] = None
+    channel: Optional[str] = None
+    error: Optional[str] = None
+
+
+@router.post("/recording-status", dependencies=[Depends(require_bot)])
+async def recording_status(body: RecordingStatus):
+    recording_state.status[body.campaign_id] = body.model_dump(exclude={"campaign_id"})
+    return {"ok": True}

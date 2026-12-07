@@ -1,3 +1,9 @@
+// Persistent app-level sidebar.
+//
+// - The PLAYER/GM preview toggle is admin-gated, in the avatar menu (see
+//   resolveIsGm in fuzion_chrome.dart).
+// - Fuzion's own sub-tabs stay an in-page tab row: they live in
+//   FuzionWorkspaceState, not a shared provider.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +21,7 @@ class ShellScreen extends ConsumerWidget {
     final user = ref.watch(authProvider).value;
     final routerState = GoRouterState.of(context);
     final location = routerState.matchedLocation;
+    // Full location incl. query — game-system nav items match on `?tab=`.
     final fullLocation = routerState.uri.toString();
 
     final isDashboard = location.startsWith('/dashboard');
@@ -47,8 +54,11 @@ class ShellScreen extends ConsumerWidget {
                       BoxShadow(color: Color(0x73000000), blurRadius: 12, spreadRadius: -2),
                     ],
                   ),
+                  // Same emblem as the login screen, contained so the whole medallion shows.
                   child: ClipOval(child: Padding(
                     padding: const EdgeInsets.all(6),
+                    // 512px source shown at ~175px: FilterQuality.high avoids the grainy default
+                    // downscale; cacheWidth decodes near display size.
                     child: Image.asset(
                       'assets/sanctum_logo.png',
                       fit: BoxFit.contain,
@@ -105,6 +115,7 @@ class ShellScreen extends ConsumerWidget {
           ]),
         ),
         const VerticalDivider(width: 1, color: kBorderDim),
+        // Per-route key + opaque backdrop (canvaskit can briefly ghost the previous screen).
         Expanded(
           child: Container(
             key: ValueKey(location),

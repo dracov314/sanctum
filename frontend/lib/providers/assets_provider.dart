@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/client.dart';
 
+// Use records (structural equality) so Riverpod doesn't re-fetch on every rebuild.
 typedef AssetFilter = ({String? folder, String? q, String? tag, bool favoritesOnly, int page});
 
 final mapsProvider = FutureProvider.family<Map<String, dynamic>, AssetFilter>(

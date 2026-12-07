@@ -7,7 +7,7 @@ while streaming (defends against a lying / chunked-encoding client).
 """
 from fastapi import HTTPException, UploadFile
 
-_CHUNK = 1 << 20
+_CHUNK = 1 << 20  # 1 MiB
 
 
 async def read_upload_capped(file: UploadFile, max_mb: int) -> bytes:

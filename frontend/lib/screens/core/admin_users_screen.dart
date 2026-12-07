@@ -1,3 +1,5 @@
+// Admin → Users. List every account; toggle admin / disabled; delete.
+// Backed by /auth/users (admin-only).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

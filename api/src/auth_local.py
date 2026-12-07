@@ -10,6 +10,9 @@ from argon2.exceptions import VerifyMismatchError, InvalidHashError
 
 _ph = PasswordHasher()
 
+# Synthetic authentik_uid prefix for local accounts (the column is NOT NULL and
+# uniquely indexed; "local:<username>" keeps both constraints satisfied without
+# a schema change).
 LOCAL_UID_PREFIX = "local:"
 
 

@@ -1,3 +1,7 @@
+// The shared session activity feed — chat / roll / system / journal entries.
+// System-agnostic: renders the generic roll payload written by DiceRoller
+// (and any focused room that follows the same {label, dice, total, crit,
+// fumble} shape).
 
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -151,6 +155,7 @@ class _SessionLogFeedState extends ConsumerState<SessionLogFeed> {
       );
     }
 
+    // chat
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: RichText(text: TextSpan(children: [
