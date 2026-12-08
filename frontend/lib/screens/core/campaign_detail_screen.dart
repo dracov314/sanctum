@@ -66,21 +66,20 @@ class CampaignDetailScreen extends ConsumerWidget {
                   style: const TextStyle(fontSize: 12, color: kT68)),
             ],
             const SizedBox(height: 16),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final t in coreTabs) ...[
-                  RefTab(_label(t), t == active,
-                      () => context.go('/campaigns/$campaignId?tab=$t')),
-                  const SizedBox(width: 18),
-                ],
-                for (final t in moduleTabs) ...[
-                  RefTab(t.label, t.id == active,
-                      () => context.go('/campaigns/$campaignId?tab=${t.id}')),
-                  const SizedBox(width: 18),
-                ],
-              ]),
-            ),
+            Builder(builder: (context) {
+              final tabs = [
+                for (final t in coreTabs)
+                  RefTab(_label(t), t == active, () => context.go('/campaigns/$campaignId?tab=$t')),
+                for (final t in moduleTabs)
+                  RefTab(t.label, t.id == active, () => context.go('/campaigns/$campaignId?tab=${t.id}')),
+              ];
+              // Phones wrap the tabs so none hide off-screen.
+              if (isPhone(context)) return Wrap(spacing: 14, children: tabs);
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [for (final t in tabs) ...[t, const SizedBox(width: 18)]]),
+              );
+            }),
             Container(height: 1, color: kBorderDim),
             const SizedBox(height: 20),
             Expanded(

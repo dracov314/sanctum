@@ -111,8 +111,15 @@ Widget parchBar(String label, int max, int left, Color color, {List<Widget>? act
             height: 22,
             child: Row(children: [
               Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kAccent)),
-              const Spacer(),
-              for (final a in actions) Padding(padding: const EdgeInsets.only(left: 4), child: a),
+              const SizedBox(width: 4),
+              // Actions shrink to fit narrow bars instead of overflowing the next one.
+              Expanded(child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  for (final a in actions) Padding(padding: const EdgeInsets.only(left: 4), child: a),
+                ]),
+              )),
             ]),
           ),
         const SizedBox(height: 2),
@@ -205,4 +212,37 @@ Widget parchStatField(String label, TextEditingController controller,
       ),
     ]),
   );
+}
+
+/// A top-aligned Row, or on phones the same children stacked: Expanded and
+/// fixed-width boxes go full width, horizontal gaps become vertical ones.
+Widget rowOrColumn(bool stack, List<Widget> children) {
+  if (!stack) return Row(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    for (final c in children)
+      if (c is Expanded)
+        c.child
+      else if (c is SizedBox && c.child == null && c.width != null && c.height == null)
+        SizedBox(height: c.width! < 14 ? 10 : 14)
+      else if (c is SizedBox && c.child != null && c.width != null)
+        c.child!
+      else
+        c,
+  ]);
+}
+
+/// Vitals bars: one row, or two rows of two on phones.
+Widget barsRow(bool stack, List<Widget> children) {
+  if (!stack) return Row(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+  final bars = [for (final c in children) if (c is Expanded) c.child];
+  return Column(children: [
+    for (var i = 0; i < bars.length; i += 2) ...[
+      if (i > 0) const SizedBox(height: 10),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: bars[i]),
+        const SizedBox(width: 10),
+        Expanded(child: i + 1 < bars.length ? bars[i + 1] : const SizedBox.shrink()),
+      ]),
+    ],
+  ]);
 }

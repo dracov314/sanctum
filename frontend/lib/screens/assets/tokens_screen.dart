@@ -150,7 +150,8 @@ class _TokensScreenState extends ConsumerState<TokensScreen> {
             onUnfavorite: () => _bulkFavorite(false),
           ),
         Expanded(
-          child: Row(children: [
+          child: Flex(direction: isPhone(context) ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
             foldersAsync.when(
               data: (folders) => folders.isEmpty
                   ? const SizedBox.shrink()
@@ -208,7 +209,19 @@ class _FolderRail extends StatelessWidget {
   const _FolderRail({required this.folders, this.selected, required this.onSelect});
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => isPhone(context)
+      ? Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final f in [null, ...folders])
+                Padding(padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChipX(f ?? 'All', selected == f, () => onSelect(f))),
+            ]),
+          ),
+        )
+      : Container(
         width: 200,
         padding: const EdgeInsets.only(right: 12),
         child: ListView(children: [

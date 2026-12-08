@@ -21,10 +21,10 @@ Released under **AGPL-3.0**.
 
 ## Status
 
-**v1.1.0.** The core is complete and stable: a game-system library with a real
+**v1.2.0.** The core is complete and stable: a game-system library with a real
 PDF reader (text index, search, OCR), per-campaign wikis, maps and tokens,
 character sheets shaped by each campaign, a system-agnostic live session room,
-account management, and guest / invite access. It runs a live game group off a private trunk, and the public build
+account management, guest / invite access, and a phone layout. It runs a live game group off a private trunk, and the public build
 tracks that trunk.
 
 On the roadmap:

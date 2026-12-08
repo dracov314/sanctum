@@ -137,6 +137,10 @@ bool resolveIsGm(WidgetRef ref, {required bool realIsGm, required bool isAdmin})
 
 // ── Chrome scaffold ──────────────────────────────────────────────────────────
 
+/// Below this width the app uses its phone layout (drawer nav, tighter padding).
+const double kPhoneWidth = 760;
+bool isPhone(BuildContext context) => MediaQuery.sizeOf(context).width < kPhoneWidth;
+
 class PageChrome extends StatelessWidget {
   final Widget child;
   final double contentMaxWidth;
@@ -148,7 +152,7 @@ class PageChrome extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         color: kBg,
         width: double.infinity,
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(isPhone(context) ? 12 : 24),
         // topLeft: content hugs the sidebar instead of floating with gutters on both sides.
         child: Align(
           alignment: Alignment.topLeft,

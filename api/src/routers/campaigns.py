@@ -2023,6 +2023,29 @@ async def get_session_log(
     return out
 
 
+@router.get("/{campaign_id}/log/roll-counts")
+async def roll_counts(
+    campaign_id: str,
+    char_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """How often a character has made each roll, across every session, most used first."""
+    await _get_campaign_as_member(campaign_id, user, db)
+    p = FuzionSessionLog.payload
+    mode, label, weapon = p["mode"].as_string(), p["label"].as_string(), p["weapon_name"].as_string()
+    rows = (await db.execute(
+        select(mode, label, weapon, func.count())
+        .where(FuzionSessionLog.campaign_id == campaign_id,
+               FuzionSessionLog.kind == "roll",
+               p["char_id"].as_string() == char_id)
+        .group_by(mode, label, weapon)
+        .order_by(func.count().desc())
+        .limit(60)
+    )).all()
+    return [{"mode": m, "label": l, "weapon_name": w, "count": c} for m, l, w, c in rows]
+
+
 @router.post("/{campaign_id}/log", status_code=201)
 async def post_session_log(
     campaign_id: str,

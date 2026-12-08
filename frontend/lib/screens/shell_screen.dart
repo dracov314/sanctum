@@ -30,99 +30,136 @@ class ShellScreen extends ConsumerWidget {
     final isMaps = location.startsWith('/maps');
     final isTokens = location.startsWith('/tokens');
 
+    // ?fullscreen=1: the page alone, no sidebar (e.g. a phone in a car).
+    if (routerState.uri.queryParameters['fullscreen'] == '1') {
+      return Scaffold(backgroundColor: kBg, body: SafeArea(child: child));
+    }
+
     final moduleNav = [for (final m in gameSystemModules) ...m.navItems];
     final adminNav = [for (final m in gameSystemModules) ...m.adminNavItems];
+    final phone = MediaQuery.sizeOf(context).width < kPhoneWidth;
 
-    return Scaffold(
-      backgroundColor: kBg,
-      body: Row(children: [
-        Container(
-          width: 210,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-          decoration: const BoxDecoration(color: kNav, border: Border(right: BorderSide(color: kBorderDim))),
-          child: Column(children: [
-            Expanded(child: SingleChildScrollView(child: Column(children: [
-              Center(
-                child: Container(
-                  width: 190, height: 190,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: kRodDark, width: 4),
-                    boxShadow: const [
-                      BoxShadow(color: kRodLight, spreadRadius: 3, blurRadius: 0),
-                      BoxShadow(color: Color(0xFF241708), spreadRadius: 5, blurRadius: 0),
-                      BoxShadow(color: Color(0x73000000), blurRadius: 12, spreadRadius: -2),
-                    ],
-                  ),
-                  // Same emblem as the login screen, contained so the whole medallion shows.
-                  child: ClipOval(child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    // 512px source shown at ~175px: FilterQuality.high avoids the grainy default
-                    // downscale; cacheWidth decodes near display size.
-                    child: Image.asset(
-                      'assets/sanctum_logo.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                      cacheWidth: 400,
-                    ),
-                  )),
+    // On a phone the sidebar lives in a drawer; picking an item closes it.
+    Widget sidebar(BuildContext ctx) {
+      void go(String path) {
+        if (phone) Scaffold.maybeOf(ctx)?.closeDrawer();
+        context.go(path);
+      }
+      final logo = phone ? 120.0 : 190.0;
+      return Container(
+        width: phone ? 260 : 210,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        decoration: const BoxDecoration(color: kNav, border: Border(right: BorderSide(color: kBorderDim))),
+        child: SafeArea(child: Column(children: [
+          Expanded(child: SingleChildScrollView(child: Column(children: [
+            Center(
+              child: Container(
+                width: logo, height: logo,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kRodDark, width: 4),
+                  boxShadow: const [
+                    BoxShadow(color: kRodLight, spreadRadius: 3, blurRadius: 0),
+                    BoxShadow(color: Color(0xFF241708), spreadRadius: 5, blurRadius: 0),
+                    BoxShadow(color: Color(0x73000000), blurRadius: 12, spreadRadius: -2),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _SidebarNavItem('Dashboard', isDashboard, () => context.go('/dashboard')),
-                _SidebarNavItem('Library', isLibrary, () => context.go('/library')),
-                _SidebarNavItem('Campaigns', isCampaigns, () => context.go('/campaigns')),
-                for (final item in moduleNav)
-                  _SidebarNavItem(item.label, item.isActive(fullLocation), () => context.go(item.path)),
-                const SizedBox(height: 6),
-                Container(height: 1, color: kBorderDim, margin: const EdgeInsets.symmetric(horizontal: 2)),
-                const SizedBox(height: 6),
-                _SidebarNavItem('Maps', isMaps, () => context.go('/maps')),
-                _SidebarNavItem('Tokens', isTokens, () => context.go('/tokens')),
-                if (user?.isAdmin == true) ...[
-                  const SizedBox(height: 6),
-                  Container(height: 1, color: kBorderDim, margin: const EdgeInsets.symmetric(horizontal: 2)),
-                  const SizedBox(height: 6),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 10, bottom: 2),
-                    child: Text('ADMIN', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0x59E6D7BE), letterSpacing: 0.5)),
+                // Same emblem as the login screen, contained so the whole medallion shows.
+                child: ClipOval(child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  // 512px source shown at ~175px: FilterQuality.high avoids the grainy default
+                  // downscale; cacheWidth decodes near display size.
+                  child: Image.asset(
+                    'assets/sanctum_logo.png',
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    cacheWidth: 400,
                   ),
-                  _SidebarNavItem('Users', location.startsWith('/admin/users'), () => context.go('/admin/users')),
-                  _SidebarNavItem('Tags', location.startsWith('/admin/tags'), () => context.go('/admin/tags')),
-                  for (final item in adminNav)
-                    _SidebarNavItem(item.label, item.isActive(fullLocation), () => context.go(item.path)),
-                ],
-                const SizedBox(height: 10),
+                )),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _SidebarNavItem('Dashboard', isDashboard, () => go('/dashboard')),
+              _SidebarNavItem('Library', isLibrary, () => go('/library')),
+              _SidebarNavItem('Campaigns', isCampaigns, () => go('/campaigns')),
+              for (final item in moduleNav)
+                _SidebarNavItem(item.label, item.isActive(fullLocation), () => go(item.path)),
+              const SizedBox(height: 6),
+              Container(height: 1, color: kBorderDim, margin: const EdgeInsets.symmetric(horizontal: 2)),
+              const SizedBox(height: 6),
+              _SidebarNavItem('Maps', isMaps, () => go('/maps')),
+              _SidebarNavItem('Tokens', isTokens, () => go('/tokens')),
+              if (user?.isAdmin == true) ...[
+                const SizedBox(height: 6),
                 Container(height: 1, color: kBorderDim, margin: const EdgeInsets.symmetric(horizontal: 2)),
                 const SizedBox(height: 6),
                 const Padding(
                   padding: EdgeInsets.only(left: 10, bottom: 2),
-                  child: Text('COMING SOON', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0x59E6D7BE), letterSpacing: 0.5)),
+                  child: Text('ADMIN', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0x59E6D7BE), letterSpacing: 0.5)),
                 ),
-                const _ComingSoonItem('Community'),
-                const _ComingSoonItem('Discord Bot'),
-              ]),
-            ]))),
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (user?.isAdmin == true) _AdminRolePreview(ref: ref),
-              const SizedBox(height: 8),
-              _UserTrailing(user: user, ref: ref),
-              const SizedBox(height: 8),
-              const _SourceFooter(),
-              const _SupportFooter(),
+                _SidebarNavItem('Users', location.startsWith('/admin/users'), () => go('/admin/users')),
+                _SidebarNavItem('Tags', location.startsWith('/admin/tags'), () => go('/admin/tags')),
+                for (final item in adminNav)
+                  _SidebarNavItem(item.label, item.isActive(fullLocation), () => go(item.path)),
+              ],
+              const SizedBox(height: 10),
+              Container(height: 1, color: kBorderDim, margin: const EdgeInsets.symmetric(horizontal: 2)),
+              const SizedBox(height: 6),
+              const Padding(
+                padding: EdgeInsets.only(left: 10, bottom: 2),
+                child: Text('COMING SOON', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: Color(0x59E6D7BE), letterSpacing: 0.5)),
+              ),
+              const _ComingSoonItem('Community'),
+              const _ComingSoonItem('Discord Bot'),
             ]),
+          ]))),
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (user?.isAdmin == true) _AdminRolePreview(ref: ref),
+            const SizedBox(height: 8),
+            _UserTrailing(user: user, ref: ref),
+            const SizedBox(height: 8),
+            const _SourceFooter(),
+            const _SupportFooter(),
           ]),
-        ),
-        const VerticalDivider(width: 1, color: kBorderDim),
-        // Per-route key + opaque backdrop (canvaskit can briefly ghost the previous screen).
-        Expanded(
-          child: Container(
-            key: ValueKey(location),
-            color: kBg,
-            child: child,
+        ])),
+      );
+    }
+
+    // Per-route key + opaque backdrop (canvaskit can briefly ghost the previous screen).
+    final page = Container(key: ValueKey(location), color: kBg, child: child);
+
+    if (phone) {
+      return Scaffold(
+        backgroundColor: kBg,
+        drawer: Drawer(backgroundColor: kNav, width: 260, child: Builder(builder: sidebar)),
+        appBar: AppBar(
+          backgroundColor: kNav,
+          foregroundColor: kT82,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          toolbarHeight: 48,
+          titleSpacing: 0,
+          title: InkWell(
+            onTap: () => context.go('/dashboard'),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Image.asset('assets/sanctum_logo.png', width: 30, height: 30, cacheWidth: 90),
+              const SizedBox(width: 8),
+              Text('Sanctum', style: serif(17, color: kT100)),
+            ]),
           ),
+          shape: const Border(bottom: BorderSide(color: kBorderDim)),
         ),
+        body: SafeArea(top: false, child: page),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: kBg,
+      body: Row(children: [
+        Builder(builder: sidebar),
+        const VerticalDivider(width: 1, color: kBorderDim),
+        Expanded(child: page),
       ]),
     );
   }
